@@ -1,0 +1,7 @@
+[package]
+name = "boxcam"
+version = "0.1.0"
+edition = "2024"
+description = "Object detection in Rust: labelled bounding boxes on images"
+
+[dependencies]
