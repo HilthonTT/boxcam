@@ -1,6 +1,7 @@
 mod boxes;
 mod draw;
 mod font;
+mod letterbox;
 
 use std::error::Error;
 
@@ -14,12 +15,15 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     println!("The photo is {} x {} pixels", photo.width(), photo.height());
 
-    let area = boxes::Rect {
+    let (square, placement) = letterbox::letterbox(&photo, 600);
+    let rect = boxes::Rect {
         left: 50 as f32,
         right: 1000 as f32,
         top: 50 as f32,
         bottom: 300 as f32,
     };
+    let area = placement.to_photo(rect, photo.width(), photo.height());
+
     draw::labelled_box(&mut photo, area, "Test", draw::color_for(0));
     photo.save("copy.png").expect("Cannot save the copy");
 
