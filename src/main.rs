@@ -2,6 +2,7 @@ mod boxes;
 mod draw;
 mod font;
 mod letterbox;
+mod tensor;
 
 use std::error::Error;
 
