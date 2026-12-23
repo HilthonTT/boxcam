@@ -5,3 +5,5 @@ edition = "2024"
 description = "Object detection in Rust: labelled bounding boxes on images"
 
 [dependencies]
+# The only dependency: opens and saves JPG/PNG files.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
