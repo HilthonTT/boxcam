@@ -31,10 +31,11 @@ pub fn labelled_box(photo: &mut RgbImage, area: Rect, label: &str, color: Rgb<u8
     let (left, top) = (area.left as i32, area.top as i32);
     let (right, bottom) = (area.right as i32, area.bottom as i32);
 
-    fill(photo, left, top, right, top + LINE, color);
-    fill(photo, left, bottom - LINE, right, bottom, color);
-    fill(photo, left, top, left + LINE, bottom, color);
-    fill(photo, right - LINE, top, right, bottom, color);
+    // In a box thinner than a line, the lines must not stick out.
+    fill(photo, left, top, right, (top + LINE).min(bottom), color);
+    fill(photo, left, (bottom - LINE).max(top), right, bottom, color);
+    fill(photo, left, top, (left + LINE).min(right), bottom, color);
+    fill(photo, (right - LINE).max(left), top, right, bottom, color);
 
     // The label sits above the box, but always stays inside the photo.
     let width = label.chars().count() as i32 * LETTER_WIDTH + 2 * PADDING;
@@ -68,6 +69,7 @@ fn text(photo: &mut RgbImage, x: i32, y: i32, text: &str) {
         }
     }
 }
+
 /// Fills a rectangle, skipping anything outside the photo.
 fn fill(photo: &mut RgbImage, left: i32, top: i32, right: i32, bottom: i32, color: Rgb<u8>) {
     let (width, height) = (photo.width() as i32, photo.height() as i32);
@@ -76,5 +78,36 @@ fn fill(photo: &mut RgbImage, left: i32, top: i32, right: i32, bottom: i32, colo
         for x in left.max(0)..right.min(width) {
             photo.put_pixel(x as u32, y as u32, color);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const COLOR: Rgb<u8> = Rgb([255, 0, 0]);
+
+    #[test]
+    fn lines_stay_inside_a_tiny_box() {
+        let mut photo = RgbImage::new(200, 200);
+        let area = Rect {
+            left: 100.0,
+            top: 100.0,
+            right: 102.0,
+            bottom: 102.0,
+        };
+        labelled_box(&mut photo, area, "", COLOR);
+        // The label ends at row 100, where the box starts.
+        for (x, y, pixel) in photo.enumerate_pixels().filter(|(_, y, _)| *y >= 100) {
+            let inside = (100..102).contains(&x) && (100..102).contains(&y);
+            assert_eq!(*pixel == COLOR, inside, "at {x}, {y}");
+        }
+        // Left of the box, nothing is drawn at any height.
+        assert!((0..200).all(|y| *photo.get_pixel(99, y) != COLOR));
+    }
+
+    #[test]
+    fn capitals_are_visible() {
+        assert_eq!(font::letter('T'), font::letter('t'));
     }
 }

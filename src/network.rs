@@ -107,6 +107,11 @@ pub fn silu(mut t: Tensor) -> Tensor {
 }
 
 pub fn add(mut a: Tensor, b: &Tensor) -> Tensor {
+    assert_eq!(
+        (a.channels, a.height, a.width),
+        (b.channels, b.height, b.width),
+        "cannot add tensors of different shapes"
+    );
     a.data.iter_mut().zip(&b.data).for_each(|(x, y)| *x += y);
     a
 }

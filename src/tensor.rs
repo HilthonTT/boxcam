@@ -28,6 +28,11 @@ impl Tensor {
     }
 
     pub fn split(&self) -> (Tensor, Tensor) {
+        assert_eq!(
+            self.channels % 2,
+            0,
+            "cannot halve an odd number of channels"
+        );
         let half = self.channels / 2;
         let (first, second) = self.data.split_at(half * self.height * self.width);
         let part = |data: &[f32]| Tensor {
@@ -39,11 +44,42 @@ impl Tensor {
     }
 
     pub fn concat(parts: &[&Tensor]) -> Tensor {
+        assert!(
+            parts
+                .iter()
+                .all(|t| (t.height, t.width) == (parts[0].height, parts[0].width)),
+            "cannot join tensors of different resolutions"
+        );
         Tensor {
             channels: parts.iter().map(|t| t.channels).sum(),
             height: parts[0].height,
             width: parts[0].width,
             data: parts.iter().flat_map(|t| t.data.iter().copied()).collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn concat_undoes_split() {
+        let mut whole = Tensor::zeros(4, 2, 3);
+        whole.data = (0..24).map(|i| i as f32).collect();
+        let (first, second) = whole.split();
+        assert_eq!(Tensor::concat(&[&first, &second]), whole);
+    }
+
+    #[test]
+    #[should_panic(expected = "different resolutions")]
+    fn concat_rejects_different_resolutions() {
+        Tensor::concat(&[&Tensor::zeros(1, 2, 2), &Tensor::zeros(1, 3, 3)]);
+    }
+
+    #[test]
+    #[should_panic(expected = "odd number of channels")]
+    fn split_rejects_odd_channels() {
+        Tensor::zeros(3, 2, 2).split();
     }
 }

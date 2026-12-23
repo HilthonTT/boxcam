@@ -1,6 +1,7 @@
 #[rustfmt::skip]
 pub fn letter(character: char) -> [&'static str; 9] {
-    match character {
+    // Only lowercase letters are drawn, so capitals borrow their shape.
+    match character.to_ascii_lowercase() {
         'a' => [".....", ".....", ".###.", "....#", ".####", "#...#", ".####", ".....", "....."],
         'b' => ["#....", "#....", "####.", "#...#", "#...#", "#...#", "####.", ".....", "....."],
         'c' => [".....", ".....", ".###.", "#....", "#....", "#...#", ".###.", ".....", "....."],

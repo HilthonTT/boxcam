@@ -27,7 +27,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     let area = placement.to_photo(rect, photo.width(), photo.height());
 
     draw::labelled_box(&mut photo, area, "Test", draw::color_for(0));
-    photo.save("copy.png").expect("Cannot save the copy");
+    photo
+        .save("copy.png")
+        .map_err(|e| format!("Cannot save copy.png: {e}"))?;
 
     Ok(())
 }
