@@ -6,7 +6,10 @@ use crate::components::icons::Icon;
 /// Slim icon rail that expands on hover and while the keyboard is in it.
 #[component]
 pub fn Rail(page: RwSignal<Page>) -> impl IntoView {
-    let items = [(Page::Live, "camera", "Live camera")];
+    let items = [
+        (Page::Live, "camera", "Live camera"),
+        (Page::Photo, "photo", "Photo"),
+    ];
     view! {
         <nav class="group/rail relative z-40 h-full w-[68px] shrink-0">
             <div class="absolute inset-y-0 left-0 flex w-[68px] flex-col gap-1 overflow-hidden bg-surface px-3 py-4 transition-[width] duration-150 ease-out group-hover/rail:w-52 group-has-[:focus-visible]/rail:w-52 group-hover/rail:shadow-2xl group-has-[:focus-visible]/rail:shadow-2xl group-hover/rail:shadow-black/50">

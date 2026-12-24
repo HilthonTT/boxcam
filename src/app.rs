@@ -8,11 +8,13 @@ use crate::components::ui::Spinner;
 use crate::ipc;
 use crate::pages::live::LivePage;
 use crate::pages::model::ModelPage;
+use crate::pages::photo::PhotoPage;
 use crate::settings::Settings;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Page {
     Live,
+    Photo,
 }
 
 /// Whether only the camera is shown, on the whole screen.
@@ -47,6 +49,7 @@ pub fn App() -> impl IntoView {
                     if ready.get() {
                         return match page.get() {
                             Page::Live => view! { <LivePage/> }.into_any(),
+                            Page::Photo => view! { <PhotoPage/> }.into_any(),
                         };
                     }
                     match model.get() {
