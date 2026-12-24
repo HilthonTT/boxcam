@@ -4,6 +4,7 @@ pub mod camera;
 pub mod frame;
 pub mod overlay;
 pub mod recorder;
+pub mod tracks;
 
 use leptos::prelude::document;
 use wasm_bindgen::{JsCast, JsValue};
