@@ -100,3 +100,47 @@ pub fn color_for(class: usize) -> [u8; 3] {
         }
     }
 }
+
+/// "1 bus", "2 buses", "no people".
+pub fn count(class: usize, number: usize) -> String {
+    match number {
+        0 => format!("no {}", plural(COCO[class])),
+        1 => format!("1 {}", COCO[class]),
+        _ => format!("{number} {}", plural(COCO[class])),
+    }
+}
+
+fn plural(name: &str) -> String {
+    match name {
+        "person" => return "people".into(),
+        "mouse" => return "mice".into(),
+        "knife" => return "knives".into(),
+        "sheep" | "skis" | "scissors" | "broccoli" => return name.into(),
+        _ => {}
+    }
+    if ["s", "ch", "sh", "x"].iter().any(|end| name.ends_with(end)) {
+        format!("{name}es")
+    } else {
+        format!("{name}s")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_read_like_english() {
+        let say = |name: &str, number| {
+            let class = COCO.iter().position(|label| *label == name).unwrap();
+            count(class, number)
+        };
+        assert_eq!(say("person", 1), "1 person");
+        assert_eq!(say("person", 0), "no people");
+        assert_eq!(say("bus", 2), "2 buses");
+        assert_eq!(say("wine glass", 3), "3 wine glasses");
+        assert_eq!(say("couch", 2), "2 couches");
+        assert_eq!(say("sheep", 2), "2 sheep");
+        assert_eq!(say("cup", 2), "2 cups");
+    }
+}
