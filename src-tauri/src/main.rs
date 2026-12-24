@@ -14,7 +14,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .manage(model::LoadedModel::default())
+        .manage(model::LoadedModels::default())
         .manage(commands::captures::Recording::default())
         .manage(commands::captures::LastCapture::default())
         // The interface only asks for the camera once "Open camera" was clicked,

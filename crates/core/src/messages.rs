@@ -9,6 +9,7 @@ pub mod headers {
     pub const HEIGHT: &str = "x-height";
     pub const INPUT_SIZE: &str = "x-input-size";
     pub const MIN_CONFIDENCE: &str = "x-min-confidence";
+    pub const NETWORK: &str = "x-network";
 }
 
 /// What was found in one frame.
@@ -23,14 +24,60 @@ pub struct Report {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ModelStatus {
-    Ready,
+    /// These networks are there, from fast to accurate.
+    Ready { networks: Vec<Network> },
     /// There is no model yet. It can be put at `expected`.
-    Missing {
-        expected: String,
-    },
+    Missing { expected: String },
     /// There is a model at `path`, but it can't be used.
-    Broken {
-        path: String,
-        reason: String,
-    },
+    Broken { path: String, reason: String },
+}
+
+/// The sizes of YOLOv8. A bigger network is more accurate, but slower.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Network {
+    Nano,
+    Small,
+    Medium,
+    Large,
+    Huge,
+}
+
+impl Network {
+    pub const ALL: [Self; 5] = [
+        Self::Nano,
+        Self::Small,
+        Self::Medium,
+        Self::Large,
+        Self::Huge,
+    ];
+
+    /// The letter that Ultralytics uses for it.
+    pub fn letter(self) -> char {
+        match self {
+            Self::Nano => 'n',
+            Self::Small => 's',
+            Self::Medium => 'm',
+            Self::Large => 'l',
+            Self::Huge => 'x',
+        }
+    }
+
+    pub fn from_letter(letter: char) -> Option<Self> {
+        Self::ALL.into_iter().find(|size| size.letter() == letter)
+    }
+
+    pub fn file(self) -> String {
+        format!("yolov8{}.onnx", self.letter())
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Nano => "Nano",
+            Self::Small => "Small",
+            Self::Medium => "Medium",
+            Self::Large => "Large",
+            Self::Huge => "Huge",
+        }
+    }
 }

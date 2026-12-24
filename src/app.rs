@@ -54,7 +54,7 @@ pub fn App() -> impl IntoView {
     load();
 
     // Only rebuild the page when it changes, as that switches off the camera.
-    let ready = Memo::new(move |_| matches!(model.get(), Some(Ok(ModelStatus::Ready))));
+    let ready = Memo::new(move |_| matches!(model.get(), Some(Ok(ModelStatus::Ready { .. }))));
 
     view! {
         <main class="h-screen w-screen select-none overflow-hidden">

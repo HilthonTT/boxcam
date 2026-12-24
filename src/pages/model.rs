@@ -8,7 +8,7 @@ use crate::components::ui::{BUTTON_PRIMARY, Viewfinder};
 #[component]
 pub fn ModelPage(status: Result<ModelStatus, String>, retry: Callback<()>) -> impl IntoView {
     let (title, text, detail) = match status {
-        Ok(ModelStatus::Ready) => ("The model is ready", "", None),
+        Ok(ModelStatus::Ready { .. }) => ("The model is ready", "", None),
         Ok(ModelStatus::Missing { expected }) => (
             "One file is missing",
             "boxcam needs a trained YOLOv8 model to recognise things. The README explains how to make one. Put it here:",

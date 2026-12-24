@@ -1,6 +1,6 @@
 //! Typed wrappers around Tauri's `invoke()`.
 
-use boxcam_core::messages::{ModelStatus, Report, headers};
+use boxcam_core::messages::{ModelStatus, Network, Report, headers};
 use js_sys::{Object, Reflect, Uint8Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -56,6 +56,8 @@ pub async fn detect(frame: &Frame, settings: Values) -> Result<Report, String> {
     let headers = object(&[
         (headers::WIDTH, text(frame.width.to_string())),
         (headers::HEIGHT, text(frame.height.to_string())),
+        // There is no choice in the interface yet.
+        (headers::NETWORK, text(Network::Nano.letter().to_string())),
         (headers::INPUT_SIZE, text(settings.input_size.to_string())),
         (
             headers::MIN_CONFIDENCE,

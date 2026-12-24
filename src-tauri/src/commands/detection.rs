@@ -1,16 +1,16 @@
 use super::{Result, readable};
-use crate::model::{self, LoadedModel};
-use boxcam_core::messages::{ModelStatus, Report, headers};
+use crate::model;
+use boxcam_core::messages::{ModelStatus, Network, Report, headers};
 use boxcam_vision::Options;
 use image::RgbImage;
 use std::str::FromStr;
 use std::time::Instant;
+use tauri::AppHandle;
 use tauri::ipc::{InvokeBody, Request};
-use tauri::{AppHandle, State};
 
 #[tauri::command]
 pub async fn load_model(app: AppHandle) -> Result<ModelStatus> {
-    tauri::async_runtime::spawn_blocking(move || model::load(&app))
+    tauri::async_runtime::spawn_blocking(move || model::status(&app))
         .await
         .map_err(readable)
 }
@@ -18,7 +18,7 @@ pub async fn load_model(app: AppHandle) -> Result<ModelStatus> {
 /// Finds the objects in one frame. The body of the request holds its pixels, as
 /// red, green, blue and alpha.
 #[tauri::command]
-pub async fn detect(request: Request<'_>, model: State<'_, LoadedModel>) -> Result<Report> {
+pub async fn detect(app: AppHandle, request: Request<'_>) -> Result<Report> {
     let InvokeBody::Raw(pixels) = request.body() else {
         return Err("The frame didn't arrive as pixels".into());
     };
@@ -29,19 +29,22 @@ pub async fn detect(request: Request<'_>, model: State<'_, LoadedModel>) -> Resu
         input_size: header::<u32>(&request, headers::INPUT_SIZE)?.clamp(64, 1280),
         min_confidence: header(&request, headers::MIN_CONFIDENCE)?,
     };
-    let detector = model.get().ok_or("The model isn't loaded yet")?;
+    let network = Network::from_letter(header(&request, headers::NETWORK)?)
+        .ok_or("There is no network of that size")?;
 
     // Detection keeps every core busy, so don't hold up the rest of the app.
     tauri::async_runtime::spawn_blocking(move || {
+        let detector = model::get(&app, network)
+            .map_err(|(path, reason)| format!("{path} can't be used: {reason}"))?;
         let start = Instant::now();
         let detections = detector.detect(&frame, options);
-        Report {
+        Ok(Report {
             detections,
             milliseconds: start.elapsed().as_secs_f32() * 1000.0,
-        }
+        })
     })
     .await
-    .map_err(readable)
+    .map_err(readable)?
 }
 
 fn header<T: FromStr>(request: &Request<'_>, name: &str) -> Result<T> {
