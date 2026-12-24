@@ -1,6 +1,8 @@
 mod boxes;
 mod draw;
+mod engine;
 mod font;
+mod labels;
 mod letterbox;
 mod network;
 mod tensor;
