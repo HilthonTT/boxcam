@@ -12,6 +12,7 @@ tauri-build = "2"
 [dependencies]
 boxcam-core = { workspace = true }
 boxcam-vision = { workspace = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 image = { workspace = true }
 tauri = "2"
 

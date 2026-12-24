@@ -1,5 +1,6 @@
 //! What the interface can ask the app to do.
 
+pub mod captures;
 pub mod detection;
 
 /// Shown to the user as it is.
