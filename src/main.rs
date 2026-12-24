@@ -1,3 +1,7 @@
+mod ipc;
+mod media;
+mod settings;
+
 use leptos::prelude::*;
 
 fn main() {
