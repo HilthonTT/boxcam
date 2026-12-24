@@ -4,6 +4,7 @@ mod font;
 mod letterbox;
 mod network;
 mod tensor;
+mod weights;
 
 use std::error::Error;
 
