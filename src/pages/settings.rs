@@ -32,7 +32,7 @@ pub fn SettingsPage() -> impl IntoView {
                             fallback=move || view! {
                                 <p class="text-sm text-soft">
                                     {move || networks().first().map(|(_, name)| *name)}
-                                    " is the only one installed. The README explains how to add more."
+                                    " is the only one installed. See docs/models.md for how to add more."
                                 </p>
                             }
                         >
