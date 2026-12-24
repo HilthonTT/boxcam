@@ -54,7 +54,11 @@ impl Tensor {
             channels: parts.iter().map(|t| t.channels).sum(),
             height: parts[0].height,
             width: parts[0].width,
-            data: parts.iter().flat_map(|t| t.data.iter().copied()).collect(),
+            data: parts
+                .iter()
+                .map(|t| t.data.as_slice())
+                .collect::<Vec<_>>()
+                .concat(),
         }
     }
 }

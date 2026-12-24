@@ -9,9 +9,8 @@ pub fn sigmoid(x: f32) -> f32 {
 
 /// The activation: lets positive values through and mutes negative ones.
 /// Without it, all layers together could only do what one layer can.
-pub fn silu(mut t: Tensor) -> Tensor {
-    t.data.iter_mut().for_each(|x| *x *= sigmoid(*x));
-    t
+pub fn silu(values: &mut [f32]) {
+    values.iter_mut().for_each(|x| *x *= sigmoid(*x));
 }
 
 pub fn add(mut a: Tensor, b: &Tensor) -> Tensor {

@@ -10,6 +10,7 @@ license = "AGPL-3.0-only"
 [workspace.dependencies]
 boxcam-core = { path = "crates/core" }
 boxcam-vision = { path = "crates/vision" }
+rayon = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 # The network is far too slow without optimisation, even while developing.

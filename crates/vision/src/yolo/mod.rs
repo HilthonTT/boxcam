@@ -4,7 +4,7 @@ mod blocks;
 mod head;
 
 use crate::Result;
-use crate::nn::{Conv, Tensor, silu, upsample};
+use crate::nn::{Conv, Tensor, upsample};
 use crate::onnx::Weights;
 use blocks::{Block, Pyramid};
 use boxcam_core::Detection;
@@ -58,7 +58,7 @@ impl Yolo {
 
     /// Turns the photo into three grids of features: 80x80, 40x40 and 20x20.
     fn features(&self, photo: &Tensor) -> [Tensor; 3] {
-        let halve = |conv: &Conv, x: &Tensor| silu(conv.run(x, 2));
+        let halve = |conv: &Conv, x: &Tensor| conv.run_silu(x, 2);
 
         // Backbone
         let x = halve(&self.down[0], photo);

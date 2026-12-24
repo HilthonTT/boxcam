@@ -9,3 +9,4 @@ publish = false
 [dependencies]
 boxcam-core = { workspace = true }
 image = { workspace = true }
+rayon = { workspace = true }

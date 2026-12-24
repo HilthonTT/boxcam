@@ -1,5 +1,5 @@
 use crate::Result;
-use crate::nn::{Conv, Tensor, sigmoid, silu};
+use crate::nn::{Conv, Tensor, sigmoid};
 use crate::onnx::Weights;
 use boxcam_core::labels::COCO;
 use boxcam_core::{Detection, Rect};
@@ -41,7 +41,7 @@ impl Head {
     }
 
     pub fn detect(&self, features: &Tensor, min_confidence: f32, found: &mut Vec<Detection>) {
-        let run = |[a, b, c]: &[Conv; 3]| c.run(&silu(b.run(&silu(a.run(features, 1)), 1)), 1);
+        let run = |[a, b, c]: &[Conv; 3]| c.run(&b.run_silu(&a.run_silu(features, 1), 1), 1);
         let position = run(&self.position);
         let class = run(&self.class);
 

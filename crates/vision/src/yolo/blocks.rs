@@ -1,5 +1,5 @@
 use crate::Result;
-use crate::nn::{Conv, Tensor, add, max_pool, silu};
+use crate::nn::{Conv, Tensor, add, max_pool};
 use crate::onnx::Weights;
 
 /// "C2f": looks for patterns in several steps and remembers every one of them.
@@ -31,18 +31,18 @@ impl Block {
     }
 
     pub fn run(&self, input: &Tensor) -> Tensor {
-        let (first, second) = silu(self.enter.run(input, 1)).split();
+        let (first, second) = self.enter.run_silu(input, 1).split();
         let mut parts = vec![first, second];
         for (a, b) in &self.steps {
             let previous = &parts[parts.len() - 1];
-            let mut next = silu(b.run(&silu(a.run(previous, 1)), 1));
+            let mut next = b.run_silu(&a.run_silu(previous, 1), 1);
             if self.shortcut {
                 next = add(next, previous);
             }
             parts.push(next);
         }
         let parts: Vec<&Tensor> = parts.iter().collect();
-        silu(self.merge.run(&Tensor::concat(&parts), 1))
+        self.merge.run_silu(&Tensor::concat(&parts), 1)
     }
 }
 
@@ -61,10 +61,10 @@ impl Pyramid {
     }
 
     pub fn run(&self, input: &Tensor) -> Tensor {
-        let a = silu(self.shrink.run(input, 1));
+        let a = self.shrink.run_silu(input, 1);
         let b = max_pool(&a);
         let c = max_pool(&b);
         let d = max_pool(&c);
-        silu(self.merge.run(&Tensor::concat(&[&a, &b, &c, &d]), 1))
+        self.merge.run_silu(&Tensor::concat(&[&a, &b, &c, &d]), 1)
     }
 }
