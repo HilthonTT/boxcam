@@ -4,8 +4,6 @@ use crate::onnx::Weights;
 use boxcam_core::labels::COCO;
 use boxcam_core::{Detection, Rect};
 
-use super::INPUT_SIZE;
-
 /// Each side of a box is predicted as a distribution over 16 distances.
 const DISTANCES: usize = 16;
 
@@ -40,13 +38,17 @@ impl Head {
         Ok(head)
     }
 
-    pub fn detect(&self, features: &Tensor, min_confidence: f32, found: &mut Vec<Detection>) {
+    /// `cell` is the size of one grid cell in pixels: 8, 16 or 32.
+    pub fn detect(
+        &self,
+        features: &Tensor,
+        cell: f32,
+        min_confidence: f32,
+        found: &mut Vec<Detection>,
+    ) {
         let run = |[a, b, c]: &[Conv; 3]| c.run(&b.run_silu(&a.run_silu(features, 1), 1), 1);
         let position = run(&self.position);
         let class = run(&self.class);
-
-        // Size of one grid cell in pixels: 8, 16 or 32
-        let cell = INPUT_SIZE as f32 / features.width as f32;
 
         for y in 0..features.height {
             for x in 0..features.width {

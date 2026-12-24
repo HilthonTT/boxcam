@@ -12,8 +12,6 @@ use head::Head;
 use image::RgbImage;
 use std::path::Path;
 
-pub const INPUT_SIZE: u32 = 640;
-
 pub struct Yolo {
     down: [Conv; 5],
     backbone: [Block; 4],
@@ -48,15 +46,18 @@ impl Yolo {
         })
     }
 
-    pub fn detect(&self, square: &RgbImage, min_confidence: f32) -> Vec<Detection> {
+    /// The width and height of `photo` must be multiples of 32.
+    pub fn detect(&self, photo: &RgbImage, min_confidence: f32) -> Vec<Detection> {
         let mut found = Vec::new();
-        for (head, features) in self.heads.iter().zip(self.features(&to_tensor(square))) {
-            head.detect(&features, min_confidence, &mut found);
+        for (head, features) in self.heads.iter().zip(self.features(&to_tensor(photo))) {
+            let cell = photo.width() as f32 / features.width as f32;
+            head.detect(&features, cell, min_confidence, &mut found);
         }
         found
     }
 
-    /// Turns the photo into three grids of features: 80x80, 40x40 and 20x20.
+    /// Turns the photo into three grids of features, with cells of 8, 16 and 32
+    /// pixels: small cells for small objects, and big ones for big objects.
     fn features(&self, photo: &Tensor) -> [Tensor; 3] {
         let halve = |conv: &Conv, x: &Tensor| conv.run_silu(x, 2);
 
@@ -80,15 +81,15 @@ impl Yolo {
 }
 
 /// All red values, then green, then blue, scaled from 0-255 to 0-1.
-fn to_tensor(square: &RgbImage) -> Tensor {
-    let (width, height) = square.dimensions();
+fn to_tensor(photo: &RgbImage) -> Tensor {
+    let (width, height) = photo.dimensions();
     let mut tensor = Tensor::zeros(3, height as usize, width as usize);
     for (channel, plane) in tensor
         .data
         .chunks_mut((width * height) as usize)
         .enumerate()
     {
-        for (value, pixel) in plane.iter_mut().zip(square.pixels()) {
+        for (value, pixel) in plane.iter_mut().zip(photo.pixels()) {
             *value = pixel[channel] as f32 / 255.0;
         }
     }

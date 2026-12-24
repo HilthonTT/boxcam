@@ -2,15 +2,13 @@ mod draw;
 mod font;
 
 use boxcam_core::labels;
-use boxcam_vision::Detector;
+use boxcam_vision::{Detector, Options};
 use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const MODEL_PATH: &str = "models/yolov8n.onnx";
-/// Ignore detections the model is less sure about than this.
-const MIN_CONFIDENCE: f32 = 0.35;
 
 fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let input = std::env::args()
@@ -21,7 +19,7 @@ fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let detector = Detector::load(Path::new(MODEL_PATH))?;
 
     let start = Instant::now();
-    let found = detector.detect(&photo, MIN_CONFIDENCE);
+    let found = detector.detect(&photo, Options::default());
     println!("{} objects in {:.0?}", found.len(), start.elapsed());
 
     for detection in &found {
