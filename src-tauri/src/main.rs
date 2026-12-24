@@ -13,8 +13,10 @@ fn main() {
     linux::prepare_rendering();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(model::LoadedModel::default())
         .manage(commands::captures::Recording::default())
+        .manage(commands::captures::LastCapture::default())
         // The interface only asks for the camera after a click on "Open camera",
         // so a second question from the webview would add nothing.
         .on_permission_request(|_, kind| match kind {
@@ -33,6 +35,7 @@ fn main() {
             commands::captures::start_recording,
             commands::captures::write_recording,
             commands::captures::finish_recording,
+            commands::captures::show_last_capture,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run boxcam");

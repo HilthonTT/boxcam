@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 /// In bytes. Even a single frame takes more than this.
 const SMALLEST_RECORDING: u64 = 2048;
@@ -16,14 +17,43 @@ const SMALLEST_RECORDING: u64 = 2048;
 #[derive(Default)]
 pub struct Recording(Mutex<Option<(File, PathBuf)>>);
 
+/// The newest photo or recording, so that it can be shown in its folder.
+#[derive(Default)]
+pub struct LastCapture(Mutex<Option<PathBuf>>);
+
+impl LastCapture {
+    fn set(&self, path: PathBuf) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(path);
+    }
+}
+
 #[tauri::command]
-pub async fn save_photo(app: AppHandle, request: Request<'_>) -> Result<String> {
+pub async fn show_last_capture(app: AppHandle, last: State<'_, LastCapture>) -> Result<()> {
+    let path = last
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let path = path.ok_or("Nothing was saved yet")?;
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|_| format!("The folder didn't open. The file is {}", path.display()))
+}
+
+#[tauri::command]
+pub async fn save_photo(
+    app: AppHandle,
+    request: Request<'_>,
+    last: State<'_, LastCapture>,
+) -> Result<String> {
     let bytes = body(&request)?;
     let pictures = app.path().picture_dir();
     let folder = or_in_home(&app, pictures, "Pictures")?;
     let (mut file, path) = create(&folder.join("boxcam"), "jpg")?;
     file.write_all(bytes).map_err(readable)?;
-    Ok(path.display().to_string())
+    let saved = path.display().to_string();
+    last.set(path);
+    Ok(saved)
 }
 
 #[tauri::command]
@@ -51,7 +81,10 @@ pub async fn write_recording(request: Request<'_>, recording: State<'_, Recordin
 
 /// Returns where the recording is.
 #[tauri::command]
-pub async fn finish_recording(recording: State<'_, Recording>) -> Result<String> {
+pub async fn finish_recording(
+    recording: State<'_, Recording>,
+    last: State<'_, LastCapture>,
+) -> Result<String> {
     let mut recording = recording.0.lock().unwrap_or_else(PoisonError::into_inner);
     let (file, path) = recording.take().ok_or("No recording was started")?;
     // Without the right codecs, some Linux webviews only write a header.
@@ -60,7 +93,9 @@ pub async fn finish_recording(recording: State<'_, Recording>) -> Result<String>
         std::fs::remove_file(&path).map_err(readable)?;
         return Err("this system's webview has no working video encoder".into());
     }
-    Ok(path.display().to_string())
+    let saved = path.display().to_string();
+    last.set(path);
+    Ok(saved)
 }
 
 fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {
