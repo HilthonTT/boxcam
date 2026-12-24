@@ -4,6 +4,7 @@ use leptos::task::spawn_local;
 
 use crate::alerts::Alerts;
 use crate::components::lightbox::{Lightbox, Shown};
+use crate::components::palette::Palette;
 use crate::components::rail::Rail;
 use crate::components::toasts::{ToastHost, Toasts};
 use crate::components::ui::Spinner;
@@ -49,6 +50,7 @@ pub struct Shared {
     /// The kind of object to look for in the history.
     pub find: RwSignal<Option<usize>>,
     pub shown: RwSignal<Option<Shown>>,
+    pub palette: RwSignal<bool>,
 }
 
 impl Shared {
@@ -65,6 +67,7 @@ impl Shared {
             history: RwSignal::new(0),
             find: RwSignal::new(None),
             shown: RwSignal::new(None),
+            palette: RwSignal::new(false),
         };
         provide_context(shared);
         shared
@@ -136,6 +139,7 @@ pub fn App() -> impl IntoView {
                         </main>
                     </div>
                     <Lightbox/>
+                    <Palette/>
                 }.into_any();
             }
             match model.get() {

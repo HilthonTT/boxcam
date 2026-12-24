@@ -190,6 +190,7 @@ fn Shortcuts() -> impl IntoView {
         ("P", "Take a photo"),
         ("M", "Mirror the camera"),
         ("F", "Fullscreen"),
+        ("Ctrl K", "Search"),
     ];
     view! {
         <ul class="flex flex-col gap-2.5 text-sm">

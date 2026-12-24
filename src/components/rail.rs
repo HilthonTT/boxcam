@@ -6,6 +6,7 @@ use crate::components::icons::Icon;
 /// The menu on the left.
 #[component]
 pub fn Rail() -> impl IntoView {
+    let shared = Shared::get();
     view! {
         <nav class="flex w-[88px] shrink-0 flex-col items-center gap-1 border-r border-line py-5">
             <img src="/mark.svg" alt="boxcam" class="mb-5 h-10 w-10" draggable="false"/>
@@ -15,6 +16,14 @@ pub fn Rail() -> impl IntoView {
             <Item page=Page::Gallery icon="gallery" label="Gallery"/>
             <Item page=Page::Alerts icon="bell" label="Alerts"/>
             <div class="flex-1"></div>
+            <button
+                title="Search (Ctrl K)"
+                class="flex w-[72px] flex-col items-center gap-1 rounded-2xl py-2 text-soft transition-colors duration-150 hover:text-ink"
+                on:click=move |_| shared.palette.set(true)
+            >
+                <Icon name="search"/>
+                <span class="text-[11px] font-medium">"Search"</span>
+            </button>
             <Item page=Page::Settings icon="settings" label="Settings"/>
         </nav>
     }

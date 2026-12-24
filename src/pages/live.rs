@@ -382,7 +382,7 @@ pub fn LivePage() -> impl IntoView {
             .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
             .is_some_and(|element| ["INPUT", "SELECT"].contains(&element.tag_name().as_str()));
         let modified = event.ctrl_key() || event.meta_key() || event.alt_key();
-        let elsewhere = shared.page.get_untracked() != Page::Live;
+        let elsewhere = shared.page.get_untracked() != Page::Live || shared.palette.get_untracked();
         let off = status.get_untracked() != Status::On;
         if typing || modified || elsewhere || off || event.repeat() {
             return;

@@ -71,6 +71,10 @@ pub fn HistoryPage() -> impl IntoView {
         }
         .into_any(),
         None => view! {
+            <button class=BUTTON on:click=move |_| shared.palette.set(true)>
+                <Icon name="search" class="h-4 w-4"/>
+                "Find an object"
+            </button>
             <div class="flex items-center rounded-full bg-raised">
                 <IconButton
                     icon="left"

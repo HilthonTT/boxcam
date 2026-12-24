@@ -1,5 +1,6 @@
 pub mod icons;
 pub mod lightbox;
+pub mod palette;
 pub mod rail;
 pub mod side;
 pub mod sightings;
