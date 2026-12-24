@@ -183,8 +183,15 @@ impl Tracks {
 
     /// Always in the same order, so the text doesn't jump around.
     pub fn groups(&self) -> Vec<Group> {
+        self.groups_in(None)
+    }
+
+    /// Only the objects with their middle in this zone, if there is one.
+    pub fn groups_in(&self, zone: Option<Rect>) -> Vec<Group> {
         let mut groups: Vec<Group> = Vec::new();
-        for track in self.0.iter().filter(|track| track.missed < PATIENCE) {
+        let inside = |track: &&Track| zone.is_none_or(|zone| zone.contains(track.target.center()));
+        let there = self.0.iter().filter(|track| track.missed < PATIENCE);
+        for track in there.filter(inside) {
             match groups.iter_mut().find(|group| group.class == track.class) {
                 Some(group) => {
                     group.count += 1;
@@ -259,6 +266,22 @@ mod tests {
             confidence: 0.9,
         };
         assert_eq!(tracks.groups(), [group(0, 2), group(5, 1)]);
+    }
+
+    #[test]
+    fn only_objects_in_the_zone_count() {
+        let mut tracks = Tracks::default();
+        tracks.update(&[detection(0, 0.0), detection(0, 50.0)], 100.0, 100.0, 0.4);
+        let zone = Rect {
+            left: 0.6,
+            top: 0.0,
+            right: 1.0,
+            bottom: 1.0,
+        };
+        assert_eq!(tracks.groups()[0].count, 2);
+        assert_eq!(tracks.groups_in(Some(zone))[0].count, 1);
+        let corner = Rect { left: 0.9, ..zone };
+        assert!(tracks.groups_in(Some(corner)).is_empty());
     }
 
     #[test]

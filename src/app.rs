@@ -1,4 +1,5 @@
 use boxcam_core::messages::{ModelStatus, Network};
+use leptos::html::Video;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
@@ -38,6 +39,8 @@ pub struct Shared {
     pub networks: RwSignal<Vec<Network>>,
     /// Whether the camera is on.
     pub live: RwSignal<bool>,
+    /// What the camera shows, on the live page.
+    pub video: NodeRef<Video>,
     pub cameras: RwSignal<Vec<Camera>>,
     /// The id of the camera to use, or else the one the system prefers.
     pub camera: RwSignal<Option<String>>,
@@ -60,6 +63,7 @@ impl Shared {
             fullscreen: RwSignal::new(false),
             networks: RwSignal::new(Vec::new()),
             live: RwSignal::new(false),
+            video: NodeRef::new(),
             cameras: RwSignal::new(Vec::new()),
             camera: RwSignal::new(None),
             speed: RwSignal::new(0.0),

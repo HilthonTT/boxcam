@@ -4,6 +4,7 @@ use leptos::prelude::*;
 use crate::alerts::{Alert, Alerts};
 use crate::components::icons::Icon;
 use crate::components::ui::{Empty, FIELD, PageFrame, Swatch, Toggle};
+use crate::components::zone::{ZoneEditor, ZoneMap};
 use crate::time;
 
 /// Kinds of objects that people are likely to want an alert for.
@@ -14,10 +15,12 @@ const SUGGESTED: [usize; 8] = [0, 16, 15, 2, 14, 24, 1, 7];
 pub fn AlertsPage() -> impl IntoView {
     let alerts = Alerts::get();
     let text = RwSignal::new(String::new());
+    // The alert of which the zone is being drawn.
+    let editing = RwSignal::new(None::<usize>);
     // Only rebuild the cards when one is added or removed.
     let classes = Memo::new(move |_| {
         alerts
-            .0
+            .all
             .with(|alerts| alerts.iter().map(|alert| alert.class).collect::<Vec<_>>())
     });
     let choices = move || {
@@ -70,25 +73,29 @@ pub fn AlertsPage() -> impl IntoView {
             >
                 <div class="grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-4">
                     <For each=move || classes.get() key=|class| *class let:class>
-                        <AlertCard class/>
+                        <AlertCard class on_zone=Callback::new(move |()| editing.set(Some(class)))/>
                     </For>
                 </div>
             </Show>
         </PageFrame>
+        {move || editing.get().map(|class| view! {
+            <ZoneEditor class on_close=Callback::new(move |()| editing.set(None))/>
+        })}
     }
 }
 
 #[component]
-fn AlertCard(class: usize) -> impl IntoView {
+fn AlertCard(class: usize, on_zone: Callback<()>) -> impl IntoView {
     let alerts = Alerts::get();
     let alert = move || {
         alerts
-            .0
+            .all
             .with(|alerts| alerts.iter().find(|alert| alert.class == class).cloned())
     };
     let is = move |part: fn(&Alert) -> bool| {
         Signal::derive(move || alert().is_some_and(|alert| part(&alert)))
     };
+    let zone = Signal::derive(move || alert().and_then(|alert| alert.zone));
     let last = move || match alert().and_then(|alert| alert.last) {
         Some(last) => format!(
             "Last seen {}, {}",
@@ -123,6 +130,17 @@ fn AlertCard(class: usize) -> impl IntoView {
                     value=is(|alert| alert.photo)
                     on_change=Callback::new(move |on| alerts.change(class, |alert| alert.photo = on))
                 />
+                <button
+                    class="flex items-center justify-between text-left text-sm"
+                    title="Choose where to look"
+                    on:click=move |_| on_zone.run(())
+                >
+                    "Where"
+                    <span class="flex items-center gap-2.5 text-soft">
+                        {move || if zone.get().is_some() { "In a zone" } else { "Everywhere" }}
+                        <ZoneMap zone/>
+                    </span>
+                </button>
             </div>
         </article>
     }

@@ -7,3 +7,4 @@ pub mod sightings;
 pub mod timeline;
 pub mod toasts;
 pub mod ui;
+pub mod zone;

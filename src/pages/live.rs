@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use boxcam_core::messages::Sighting;
-use leptos::html::{Canvas, Video};
+use leptos::html::Canvas;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use wasm_bindgen::JsCast;
@@ -58,6 +58,7 @@ pub fn LivePage() -> impl IntoView {
         fullscreen,
         capture,
         speed,
+        video,
         ..
     } = shared;
 
@@ -68,7 +69,6 @@ pub fn LivePage() -> impl IntoView {
     let activity = RwSignal::new(Vec::<Sighting>::new());
     let recording = RwSignal::new(Recording::Off);
     let flashes = RwSignal::new(0u32);
-    let video = NodeRef::<Video>::new();
     let canvas = NodeRef::<Canvas>::new();
     let stream = StoredValue::new_local(None::<MediaStream>);
     let recorder = StoredValue::new_local(None::<Recorder>);
@@ -128,9 +128,6 @@ pub fn LivePage() -> impl IntoView {
                     activity.remove(0);
                 }
             });
-            if alerts.appeared(&sighting, toasts) {
-                save_photo();
-            }
         }
         if !settings.get_untracked().remember {
             return;
@@ -161,6 +158,7 @@ pub fn LivePage() -> impl IntoView {
         stop_recording();
         let news = watcher.try_update_value(Watcher::finish);
         news.into_iter().flatten().for_each(remember);
+        alerts.reset();
         if let Some(stream) = stream.try_update_value(Option::take).flatten() {
             camera::close(&stream);
         }
@@ -214,6 +212,9 @@ pub fn LivePage() -> impl IntoView {
             let new = tracks.with_value(Tracks::groups);
             let news = watcher.try_update_value(|watcher| watcher.update(&new, time::now()));
             news.into_iter().flatten().for_each(remember);
+            if tracks.with_value(|tracks| alerts.look(tracks, toasts)) {
+                save_photo();
+            }
             // Only tell the page when something really changed.
             if groups.with_untracked(|old| *old != new) {
                 groups.set(new);

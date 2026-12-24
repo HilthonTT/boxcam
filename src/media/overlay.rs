@@ -23,7 +23,7 @@ impl Scene {
     /// Where the box of an object is drawn.
     fn place(&self, track: &Track) -> Rect {
         if self.look.mirrored {
-            mirror(track.area)
+            track.area.mirrored()
         } else {
             track.area
         }
@@ -151,30 +151,4 @@ fn boxes(
     }
     context.set_global_alpha(1.0);
     Ok(())
-}
-
-fn mirror(area: Rect) -> Rect {
-    Rect {
-        left: 1.0 - area.right,
-        right: 1.0 - area.left,
-        ..area
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn mirroring_swaps_left_and_right() {
-        let area = Rect {
-            left: 0.0,
-            top: 0.25,
-            right: 0.25,
-            bottom: 1.0,
-        };
-        let mirrored = mirror(area);
-        assert_eq!((mirrored.left, mirrored.right), (0.75, 1.0));
-        assert_eq!((mirrored.top, mirrored.bottom), (0.25, 1.0));
-    }
 }
