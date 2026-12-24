@@ -1,8 +1,11 @@
 use boxcam_core::messages::Network;
 use leptos::prelude::*;
+use leptos::task::spawn_local;
 
 use crate::app::Shared;
-use crate::components::ui::{PageFrame, Segments, Slider, Toggle};
+use crate::components::toasts::toasts;
+use crate::components::ui::{BUTTON, PageFrame, Segments, Slider, Toggle};
+use crate::ipc;
 use crate::media::recorder;
 use crate::settings::settings;
 
@@ -100,6 +103,7 @@ pub fn SettingsPage() -> impl IntoView {
                             on_change=Callback::new(move |on| settings.update(|s| s.mirrored = on))
                         />
                     </Card>
+                    <HistoryCard/>
                     <Card title="Shortcuts">
                         <Shortcuts/>
                     </Card>
@@ -127,6 +131,55 @@ fn Choice(label: &'static str, text: &'static str, children: Children) -> impl I
             <p class="mt-0.5 mb-3 text-[13px] leading-relaxed text-soft">{text}</p>
             {children()}
         </div>
+    }
+}
+
+#[component]
+fn HistoryCard() -> impl IntoView {
+    let shared = Shared::get();
+    let settings = settings();
+    let toasts = toasts();
+    // Deleting takes a second click.
+    let sure = RwSignal::new(false);
+    let forget = move |keep_days: u32| {
+        spawn_local(async move {
+            if let Err(error) = ipc::forget_history(keep_days).await {
+                toasts.error(error);
+            }
+            shared.history.update(|version| *version += 1);
+        });
+    };
+    view! {
+        <Card title="History">
+            <Toggle
+                label="Remember what the camera sees"
+                value=Signal::derive(move || settings.get().remember)
+                on_change=Callback::new(move |on| settings.update(|s| s.remember = on))
+            />
+            <Choice label="Keep it for" text="Older days are deleted, with their pictures.">
+                <Segments
+                    options=vec![(7, "7 days"), (30, "30 days"), (0, "Always")]
+                    value=Signal::derive(move || settings.get().keep_days)
+                    on_change=Callback::new(move |days| {
+                        // Takes effect at the next start, so there is time to
+                        // change your mind.
+                        settings.update(|s| s.keep_days = days);
+                    })
+                />
+            </Choice>
+            <div class="flex items-center justify-between gap-4" on:mouseleave=move |_| sure.set(false)>
+                <p class="text-[13px] leading-relaxed text-soft">"Everything stays on this computer."</p>
+                <button
+                    class=move || if sure.get() { format!("{BUTTON} !bg-record !text-bg") } else { BUTTON.into() }
+                    on:click=move |_| {
+                        if sure.get_untracked() {
+                            forget(0);
+                        }
+                        sure.update(|sure| *sure = !*sure);
+                    }
+                >{move || if sure.get() { "Delete everything?" } else { "Delete history" }}</button>
+            </div>
+        </Card>
     }
 }
 

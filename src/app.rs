@@ -9,16 +9,18 @@ use crate::components::ui::Spinner;
 use crate::ipc;
 use crate::media::camera::Camera;
 use crate::pages::gallery::GalleryPage;
+use crate::pages::history::HistoryPage;
 use crate::pages::live::LivePage;
 use crate::pages::model::ModelPage;
 use crate::pages::photo::PhotoPage;
 use crate::pages::settings::SettingsPage;
-use crate::settings::Settings;
+use crate::settings::{Settings, settings};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
     Live,
     Photo,
+    History,
     Gallery,
     Settings,
 }
@@ -39,6 +41,10 @@ pub struct Shared {
     pub speed: RwSignal<f64>,
     /// A small version of the newest photo or recording, as a data URL.
     pub capture: RwSignal<Option<String>>,
+    /// Goes up when the history changes.
+    pub history: RwSignal<u32>,
+    /// The kind of object to look for in the history.
+    pub find: RwSignal<Option<usize>>,
     pub shown: RwSignal<Option<Shown>>,
 }
 
@@ -53,6 +59,8 @@ impl Shared {
             camera: RwSignal::new(None),
             speed: RwSignal::new(0.0),
             capture: RwSignal::new(None),
+            history: RwSignal::new(0),
+            find: RwSignal::new(None),
             shown: RwSignal::new(None),
         };
         provide_context(shared);
@@ -77,6 +85,7 @@ pub fn App() -> impl IntoView {
     Toasts::provide();
     Settings::provide();
     let shared = Shared::provide();
+    let settings = settings();
 
     let model = RwSignal::new(None::<Result<ModelStatus, String>>);
     let load = move || {
@@ -90,6 +99,13 @@ pub fn App() -> impl IntoView {
         });
     };
     load();
+    spawn_local(async move {
+        let keep = settings.get_untracked().keep_days;
+        // Not being able to tidy up is no reason to bother anyone.
+        if keep > 0 && ipc::forget_history(keep).await.is_ok() {
+            shared.history.update(|version| *version += 1);
+        }
+    });
 
     let ready = Memo::new(move |_| matches!(model.get(), Some(Ok(ModelStatus::Ready { .. }))));
     let page = shared.page;
@@ -108,6 +124,7 @@ pub fn App() -> impl IntoView {
                             {move || match page.get() {
                                 Page::Live => ().into_any(),
                                 Page::Photo => view! { <PhotoPage/> }.into_any(),
+                                Page::History => view! { <HistoryPage/> }.into_any(),
                                 Page::Gallery => view! { <GalleryPage/> }.into_any(),
                                 Page::Settings => view! { <SettingsPage/> }.into_any(),
                             }}

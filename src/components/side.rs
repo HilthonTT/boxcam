@@ -1,8 +1,12 @@
-use boxcam_core::labels::count;
+use boxcam_core::labels::{COCO, count};
+use boxcam_core::messages::Sighting;
 use leptos::prelude::*;
 
-use crate::components::ui::Swatch;
+use crate::app::{Page, Shared};
+use crate::components::ui::{BUTTON, Swatch};
 use crate::media::tracks::Group;
+use crate::settings::settings;
+use crate::time;
 
 /// What is in view. A click on a kind of object singles it out.
 #[component]
@@ -59,6 +63,48 @@ pub fn InView(
                     </For>
                 </Show>
             </div>
+        </section>
+    }
+}
+
+/// What came by since the app started, the newest first.
+#[component]
+pub fn Activity(#[prop(into)] sightings: Signal<Vec<Sighting>>) -> impl IntoView {
+    let shared = Shared::get();
+    let settings = settings();
+    view! {
+        <section class="flex min-h-0 flex-1 flex-col rounded-card bg-surface p-2">
+            <h2 class="flex items-center justify-between px-3 pt-2.5 pb-2 text-sm font-semibold">
+                "Activity"
+                <button
+                    class="font-medium text-soft transition-colors duration-150 hover:text-ink"
+                    on:click=move |_| shared.page.set(Page::History)
+                >"History"</button>
+            </h2>
+            <ul class="min-h-0 flex-1 overflow-y-auto">
+                <Show when=move || sightings.with(Vec::is_empty)>
+                    <li class="px-3 pb-3 text-sm leading-relaxed text-soft">"What comes and goes in front of the camera shows up here."</li>
+                </Show>
+                {move || sightings.get().into_iter().rev().map(|sighting| view! {
+                    <li class="flex h-10 items-center gap-3 px-3 text-sm">
+                        <Swatch class=sighting.class/>
+                        <span class="flex-1 truncate first-letter:uppercase">{COCO[sighting.class]}</span>
+                        <span class="tabular-nums text-faint">{time::clock(sighting.from)}</span>
+                    </li>
+                }).collect_view()}
+            </ul>
+            <Show when=move || !settings.get().remember>
+                <div class="m-1 rounded-2xl bg-raised p-4 text-sm">
+                    <p class="font-semibold">"Remember what you see?"</p>
+                    <p class="mt-1 leading-relaxed text-soft">
+                        "boxcam can keep a history with pictures, to look back or search in. It stays on this computer."
+                    </p>
+                    <button
+                        class=format!("{BUTTON} mt-3 w-full !bg-hover")
+                        on:click=move |_| settings.update(|s| s.remember = true)
+                    >"Turn on history"</button>
+                </div>
+            </Show>
         </section>
     }
 }

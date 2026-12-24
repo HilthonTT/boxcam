@@ -11,6 +11,7 @@ pub fn Rail() -> impl IntoView {
             <img src="/mark.svg" alt="boxcam" class="mb-5 h-10 w-10" draggable="false"/>
             <Item page=Page::Live icon="camera" label="Live"/>
             <Item page=Page::Photo icon="photo" label="Photo"/>
+            <Item page=Page::History icon="history" label="History"/>
             <Item page=Page::Gallery icon="gallery" label="Gallery"/>
             <div class="flex-1"></div>
             <Item page=Page::Settings icon="settings" label="Settings"/>

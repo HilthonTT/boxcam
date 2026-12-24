@@ -2,6 +2,7 @@
 
 pub mod captures;
 pub mod detection;
+pub mod history;
 
 /// Shown to the user as it is.
 pub type Result<T> = std::result::Result<T, String>;

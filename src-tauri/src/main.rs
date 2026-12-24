@@ -40,14 +40,25 @@ fn main() {
             commands::captures::delete_capture,
             commands::captures::open_capture,
             commands::captures::reveal_capture,
+            commands::history::add_sighting,
+            commands::history::update_sighting,
+            commands::history::history_days,
+            commands::history::history_of,
+            commands::history::find_sightings,
+            commands::history::forget_history,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run boxcam");
 }
 
-/// Lets the interface show the photos that boxcam saved, and nothing else.
+/// Lets the interface show pictures from boxcam's own folders, and no others.
 fn show_pictures(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
-    let photos = commands::captures::photos(app)?;
-    app.asset_protocol_scope().allow_directory(photos, true)?;
+    let folders = [
+        commands::captures::photos(app)?,
+        commands::history::folder(app)?,
+    ];
+    for folder in folders {
+        app.asset_protocol_scope().allow_directory(folder, true)?;
+    }
     Ok(())
 }

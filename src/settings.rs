@@ -18,6 +18,10 @@ pub struct Values {
     pub show_confidence: bool,
     /// The network to use, if it is there.
     pub network: Network,
+    /// Whether to write down what the camera sees.
+    pub remember: bool,
+    /// How many days to remember it, or 0 for always.
+    pub keep_days: u32,
 }
 
 impl Default for Values {
@@ -28,6 +32,9 @@ impl Default for Values {
             mirrored: true,
             show_confidence: true,
             network: Network::Nano,
+            // Pictures of people are only kept when someone asks for it.
+            remember: false,
+            keep_days: 30,
         }
     }
 }

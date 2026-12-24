@@ -20,6 +20,9 @@ const FRAMES_PER_SECOND: f64 = 30.0;
 /// How often a piece of the recording is written to disk, in milliseconds.
 const PIECE: i32 = 1000;
 
+/// How big the longest side of a picture in the history is.
+const SNAPSHOT: f64 = 720.0;
+
 /// Small enough to show next to the controls, as a data URL.
 fn preview(canvas: &HtmlCanvasElement) -> Result<String, JsValue> {
     shrink(canvas, 160.0)?.to_data_url_with_type("image/jpeg")
@@ -42,6 +45,13 @@ pub async fn save_photo(picture: &Picture, scene: &Scene) -> Result<String, Stri
     compose(&canvas, picture, scene).map_err(ipc::describe)?;
     ipc::save_photo(jpeg(&canvas, 0.92).await?).await?;
     preview(&canvas).map_err(ipc::describe)
+}
+
+/// The picture with its boxes for the history, as a JPEG.
+pub async fn snapshot(picture: &Picture, scene: &Scene) -> Result<Uint8Array, String> {
+    let canvas = new_canvas();
+    compose(&canvas, picture, scene).map_err(ipc::describe)?;
+    jpeg(&shrink(&canvas, SNAPSHOT).map_err(ipc::describe)?, 0.8).await
 }
 
 async fn jpeg(canvas: &HtmlCanvasElement, quality: f64) -> Result<Uint8Array, String> {

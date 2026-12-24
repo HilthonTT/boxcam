@@ -1,6 +1,6 @@
 //! Typed wrappers around Tauri's `invoke()`.
 
-use boxcam_core::messages::{Capture, ModelStatus, Network, Report, headers};
+use boxcam_core::messages::{Capture, ModelStatus, Network, Remembered, Report, Sighting, headers};
 use js_sys::{Object, Reflect, Uint8Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -122,4 +122,42 @@ pub async fn open_capture(path: &str) -> Result<(), String> {
 
 pub async fn reveal_capture(path: &str) -> Result<(), String> {
     with_capture("reveal_capture", path).await
+}
+
+pub async fn add_sighting(sighting: &Sighting, picture: Uint8Array) -> Result<(), String> {
+    let text = serde_json::to_string(sighting).map_err(|e| e.to_string())?;
+    let headers = object(&[(headers::SIGHTING, text.into())]);
+    call(
+        "add_sighting",
+        picture.into(),
+        object(&[("headers", headers)]),
+    )
+    .await
+}
+
+pub async fn update_sighting(sighting: &Sighting) -> Result<(), String> {
+    let sighting = serde_wasm_bindgen::to_value(sighting).map_err(|e| e.to_string())?;
+    let arguments = object(&[("sighting", sighting)]);
+    call("update_sighting", arguments, JsValue::UNDEFINED).await
+}
+
+/// The days with sightings, such as "2026-12-24", the newest first.
+pub async fn history_days() -> Result<Vec<String>, String> {
+    call("history_days", object(&[]), JsValue::UNDEFINED).await
+}
+
+pub async fn history_of(day: &str) -> Result<Vec<Remembered>, String> {
+    let arguments = object(&[("day", day.into())]);
+    call("history_of", arguments, JsValue::UNDEFINED).await
+}
+
+pub async fn find_sightings(class: usize) -> Result<Vec<Remembered>, String> {
+    let arguments = object(&[("class", (class as u32).into())]);
+    call("find_sightings", arguments, JsValue::UNDEFINED).await
+}
+
+/// Forgets everything but the last days, or really everything with 0 days.
+pub async fn forget_history(keep_days: u32) -> Result<(), String> {
+    let arguments = object(&[("keepDays", keep_days.into())]);
+    call("forget_history", arguments, JsValue::UNDEFINED).await
 }

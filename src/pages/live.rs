@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use boxcam_core::messages::Sighting;
 use leptos::html::{Canvas, Video};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -9,18 +10,21 @@ use web_sys::MediaStream;
 
 use crate::app::{Page, Shared};
 use crate::components::icons::Icon;
-use crate::components::side::InView;
+use crate::components::side::{Activity, InView};
 use crate::components::toasts::toasts;
 use crate::components::ui::{BUTTON_PRIMARY, IconButton, Spinner};
-use crate::ipc;
 use crate::media::camera;
 use crate::media::frame::Grabber;
 use crate::media::overlay::{self, Scene};
 use crate::media::recorder::{self, Recorder};
 use crate::media::tracks::{BENEFIT_OF_DOUBT, Group, Tracks};
+use crate::media::watcher::{News, Watcher};
 use crate::media::{Picture, next_repaint};
 use crate::settings::settings;
+use crate::{ipc, time};
 
+/// How many sightings to list next to the camera.
+const MOST_ACTIVITY: usize = 50;
 /// How long the controls stay in fullscreen after the mouse stops.
 const AWAKE: Duration = Duration::from_millis(2500);
 
@@ -59,6 +63,7 @@ pub fn LivePage() -> impl IntoView {
     let problem = RwSignal::new(None::<String>);
     let groups = RwSignal::new(Vec::<Group>::new());
     let only = RwSignal::new(None::<usize>);
+    let activity = RwSignal::new(Vec::<Sighting>::new());
     let recording = RwSignal::new(Recording::Off);
     let flashes = RwSignal::new(0u32);
     let video = NodeRef::<Video>::new();
@@ -66,6 +71,7 @@ pub fn LivePage() -> impl IntoView {
     let stream = StoredValue::new_local(None::<MediaStream>);
     let recorder = StoredValue::new_local(None::<Recorder>);
     let tracks = StoredValue::new(Tracks::default());
+    let watcher = StoredValue::new(Watcher::default());
     // Whether the boxes have to be drawn again, even if none of them moved.
     let outdated = StoredValue::new(true);
     // Goes up whenever the camera opens or closes, so that work which was
@@ -97,9 +103,46 @@ pub fn LivePage() -> impl IntoView {
         });
     };
 
+    let remember = move |news: News| {
+        let is_new = matches!(news, News::Appeared(_));
+        let (News::Appeared(sighting) | News::WentOn(sighting)) = news;
+        if is_new {
+            activity.update(|activity| {
+                activity.push(sighting);
+                if activity.len() > MOST_ACTIVITY {
+                    activity.remove(0);
+                }
+            });
+        }
+        if !settings.get_untracked().remember {
+            return;
+        }
+        let looks = picture().zip(scene()).filter(|_| is_new);
+        spawn_local(async move {
+            let written = async {
+                let Some((picture, scene)) = looks else {
+                    return ipc::update_sighting(&sighting).await;
+                };
+                // Only with the box that it is about.
+                let scene = Scene {
+                    only: Some(sighting.class),
+                    ..scene
+                };
+                let picture = recorder::snapshot(&picture, &scene).await?;
+                ipc::add_sighting(&sighting, picture).await
+            };
+            match written.await {
+                Ok(()) => shared.history.update(|version| *version += 1),
+                Err(error) => toasts.error(format!("The history isn't saved: {error}")),
+            }
+        });
+    };
+
     let close = move || {
         session.update_value(|session| *session += 1);
         stop_recording();
+        let news = watcher.try_update_value(Watcher::finish);
+        news.into_iter().flatten().for_each(remember);
         if let Some(stream) = stream.try_update_value(Option::take).flatten() {
             camera::close(&stream);
         }
@@ -150,8 +193,10 @@ pub fn LivePage() -> impl IntoView {
                 );
             });
             outdated.set_value(true);
-            // Only tell the page when something really changed.
             let new = tracks.with_value(Tracks::groups);
+            let news = watcher.try_update_value(|watcher| watcher.update(&new, time::now()));
+            news.into_iter().flatten().for_each(remember);
+            // Only tell the page when something really changed.
             if groups.with_untracked(|old| *old != new) {
                 groups.set(new);
             }
@@ -514,6 +559,7 @@ pub fn LivePage() -> impl IntoView {
             <Show when=move || !fullscreen.get()>
                 <aside class="flex w-72 shrink-0 flex-col gap-4">
                     <InView groups only nothing/>
+                    <Activity sightings=activity/>
                 </aside>
             </Show>
         </div>

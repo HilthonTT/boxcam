@@ -5,6 +5,7 @@ pub mod frame;
 pub mod overlay;
 pub mod recorder;
 pub mod tracks;
+pub mod watcher;
 
 use leptos::prelude::document;
 use wasm_bindgen::{JsCast, JsValue};

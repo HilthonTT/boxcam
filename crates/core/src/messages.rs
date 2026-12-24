@@ -10,6 +10,8 @@ pub mod headers {
     pub const INPUT_SIZE: &str = "x-input-size";
     pub const MIN_CONFIDENCE: &str = "x-min-confidence";
     pub const NETWORK: &str = "x-network";
+    /// A [`super::Sighting`] as JSON, sent along with its picture.
+    pub const SIGHTING: &str = "x-sighting";
 }
 
 /// What was found in one frame.
@@ -80,6 +82,27 @@ impl Network {
             Self::Huge => "Huge",
         }
     }
+}
+
+/// One kind of object that was in view for a while. Moments are in milliseconds
+/// since 1970.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Sighting {
+    /// Position in [`crate::labels::COCO`].
+    pub class: usize,
+    pub from: i64,
+    pub until: i64,
+    /// The most that were in view at once.
+    pub most: usize,
+    pub confidence: f32,
+}
+
+/// A sighting from the history.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Remembered {
+    pub sighting: Sighting,
+    /// The path of its picture, if there is one.
+    pub picture: Option<String>,
 }
 
 /// A photo or recording that was saved.

@@ -40,3 +40,42 @@ pub fn day(moment: i64) -> String {
         date(moment).to_locale_date_string("en-GB", &look).into()
     }
 }
+
+/// The start of a day such as "2026-12-24".
+pub fn start_of(day: &str) -> i64 {
+    Date::new(&format!("{day}T00:00:00").into()).get_time() as i64
+}
+
+/// The start of the hour that a moment is in.
+pub fn hour_of(moment: i64) -> i64 {
+    let date = date(moment);
+    date.set_minutes(0);
+    date.set_seconds(0);
+    date.set_milliseconds(0);
+    date.get_time() as i64
+}
+
+/// Such as "45 s", "3 min" or "1 h 20 min".
+pub fn length(milliseconds: i64) -> String {
+    let seconds = milliseconds.max(0) / 1000;
+    match (seconds / 3600, seconds / 60 % 60) {
+        (0, 0) => format!("{} s", seconds.max(1)),
+        (0, minutes) => format!("{minutes} min"),
+        (hours, 0) => format!("{hours} h"),
+        (hours, minutes) => format!("{hours} h {minutes} min"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lengths_are_short() {
+        assert_eq!(length(300), "1 s");
+        assert_eq!(length(59_000), "59 s");
+        assert_eq!(length(200_000), "3 min");
+        assert_eq!(length(3_600_000), "1 h");
+        assert_eq!(length(4_800_000), "1 h 20 min");
+    }
+}

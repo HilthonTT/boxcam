@@ -141,7 +141,7 @@ pub fn recordings(app: &AppHandle) -> Result<PathBuf> {
     Ok(or_in_home(app, app.path().video_dir(), "Videos")?.join("boxcam"))
 }
 
-fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {
+pub fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {
     match request.body() {
         InvokeBody::Raw(bytes) => Ok(bytes),
         InvokeBody::Json(_) => Err("Expected the contents of a file".into()),
