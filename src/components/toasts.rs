@@ -51,7 +51,7 @@ pub fn ToastHost() -> impl IntoView {
         >
             <For each=move || toasts.list.get() key=|toast| toast.0 let:toast>
                 <button
-                    class="rise pointer-events-auto rounded-control border-l-4 border-record bg-raised px-4 py-3 text-left text-sm wrap-anywhere"
+                    class="rise pointer-events-auto rounded-2xl bg-raised px-5 py-3.5 shadow-[0_12px_40px_rgb(0_0_0/0.5)] ring-1 ring-record/50 text-left text-sm wrap-anywhere"
                     title="Dismiss"
                     on:click=move |_| toasts.dismiss(toast.0)
                 >{toast.1.clone()}</button>

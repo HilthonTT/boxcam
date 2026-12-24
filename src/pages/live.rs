@@ -7,20 +7,19 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 use web_sys::MediaStream;
 
-use crate::app::Shared;
-use crate::components::deck::{Deck, LastCapture};
+use crate::app::{Page, Shared};
 use crate::components::icons::Icon;
-use crate::components::sheet::CameraChoice;
+use crate::components::side::InView;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BUTTON_PRIMARY, IconButton, Spinner, Viewfinder};
+use crate::components::ui::{BUTTON_PRIMARY, IconButton, Spinner};
 use crate::ipc;
-use crate::media::camera::{self, Camera};
+use crate::media::camera;
 use crate::media::frame::Grabber;
 use crate::media::overlay::{self, Scene};
 use crate::media::recorder::{self, Recorder};
 use crate::media::tracks::{BENEFIT_OF_DOUBT, Group, Tracks};
 use crate::media::{Picture, next_repaint};
-use crate::settings::{Values, settings};
+use crate::settings::settings;
 
 /// How long the controls stay in fullscreen after the mouse stops.
 const AWAKE: Duration = Duration::from_millis(2500);
@@ -48,20 +47,18 @@ enum Recording {
 pub fn LivePage() -> impl IntoView {
     let toasts = toasts();
     let settings = settings();
+    let shared = Shared::get();
     let Shared {
-        camera_wanted,
         fullscreen,
         capture,
+        speed,
         ..
-    } = Shared::get();
+    } = shared;
 
     let status = RwSignal::new(Status::Off);
     let problem = RwSignal::new(None::<String>);
-    let cameras = RwSignal::new(Vec::<Camera>::new());
-    let chosen = RwSignal::new(None::<String>);
     let groups = RwSignal::new(Vec::<Group>::new());
     let only = RwSignal::new(None::<usize>);
-    let speed = RwSignal::new(0.0);
     let recording = RwSignal::new(Recording::Off);
     let flashes = RwSignal::new(0u32);
     let video = NodeRef::<Video>::new();
@@ -114,6 +111,7 @@ pub fn LivePage() -> impl IntoView {
         only.set(None);
         speed.set(0.0);
         status.set(Status::Off);
+        shared.live.set(false);
     };
 
     let detect = move |this_session: u32| async move {
@@ -133,12 +131,13 @@ pub fn LivePage() -> impl IntoView {
                 .grab(&picture, look.input_size)
                 .map_err(ipc::describe)?;
             let Some(frame) = frame else { continue };
-            // Objects that are already there may be less certain than new ones.
-            let wanted = Values {
-                min_confidence: look.min_confidence * BENEFIT_OF_DOUBT,
-                ..look
-            };
-            let report = ipc::detect(&frame, wanted).await?;
+            let report = ipc::detect(
+                &frame,
+                shared.network(look.network),
+                look.input_size,
+                look.min_confidence * BENEFIT_OF_DOUBT,
+            )
+            .await?;
             if session.try_get_value() != Some(this_session) {
                 return Ok(());
             }
@@ -204,7 +203,6 @@ pub fn LivePage() -> impl IntoView {
     let open = move |id: Option<String>| {
         close();
         problem.set(None);
-        camera_wanted.set(true);
         status.set(Status::Opening);
         let this_session = session.get_value();
         spawn_local(async move {
@@ -240,13 +238,14 @@ pub fn LivePage() -> impl IntoView {
             video.set_src_object(Some(&opened));
             // Starts by itself as well; this is for webviews that don't.
             let _ = video.play();
-            chosen.set(camera::id_of(&opened));
+            shared.camera.set(camera::id_of(&opened));
             stream.set_value(Some(opened));
             status.set(Status::On);
+            shared.live.set(true);
             spawn_local(animate(this_session));
             spawn_local(async move {
                 let list = camera::list().await;
-                cameras.try_set(list);
+                shared.cameras.set(list);
             });
             if let Err(error) = detect(this_session).await
                 && session.try_get_value() == Some(this_session)
@@ -277,16 +276,15 @@ pub fn LivePage() -> impl IntoView {
         });
     };
     let close_camera = move || {
-        camera_wanted.set(false);
         leave_fullscreen();
         close();
     };
 
     let take_photo = move || {
+        flashes.update(|flashes| *flashes += 1);
         let (Some(picture), Some(scene)) = (picture(), scene()) else {
             return;
         };
-        flashes.update(|flashes| *flashes += 1);
         spawn_local(async move {
             match recorder::save_photo(&picture, &scene).await {
                 Ok(new) => capture.set(Some(new)),
@@ -327,9 +325,11 @@ pub fn LivePage() -> impl IntoView {
         let typing = event
             .target()
             .and_then(|target| target.dyn_into::<web_sys::Element>().ok())
-            .is_some_and(|element| element.tag_name() == "SELECT");
+            .is_some_and(|element| ["INPUT", "SELECT"].contains(&element.tag_name().as_str()));
         let modified = event.ctrl_key() || event.meta_key() || event.alt_key();
-        if typing || modified || event.repeat() || status.get_untracked() != Status::On {
+        let elsewhere = shared.page.get_untracked() != Page::Live;
+        let off = status.get_untracked() != Status::On;
+        if typing || modified || elsewhere || off || event.repeat() {
             return;
         }
         match event.key().as_str() {
@@ -395,32 +395,39 @@ pub fn LivePage() -> impl IntoView {
     });
     let asleep = Signal::derive(move || fullscreen.get() && !awake.get());
 
-    // Coming back from another page.
-    if camera_wanted.get_untracked() {
-        Effect::new(move |_| open(chosen.get_untracked()));
-    }
+    // Another camera was chosen in the settings.
+    Effect::new(move |_| {
+        let wanted = shared.camera.get();
+        let used = stream.with_value(|stream| stream.as_ref().and_then(camera::id_of));
+        if used.is_some() && wanted.is_some() && used != wanted {
+            open(wanted);
+        }
+    });
 
     let is_on = move || status.get() == Status::On;
     let nothing = Signal::derive(move || {
         if is_on() {
             "Nothing recognised"
         } else {
-            "Camera off"
+            "The camera is off"
         }
     });
-    let choice = CameraChoice {
-        cameras,
-        chosen,
-        choose: Callback::new(move |id| open(Some(id))),
-        speed: speed.into(),
-    };
     view! {
         <div
-            class="relative flex h-full flex-col"
+            class=move || {
+                let place = if fullscreen.get() { "" } else { "gap-4 p-4" };
+                format!("absolute inset-0 flex {place}")
+            }
+            // Keeps its size, unlike when it isn't displayed at all.
+            class:invisible=move || shared.page.get() != Page::Live
             class:cursor-none=asleep
             on:mousemove=move |_| if fullscreen.get_untracked() { wake() }
         >
-            <div class="relative min-h-0 flex-1 overflow-hidden">
+            <div class=move || {
+                let shape = if fullscreen.get() { "" } else { "rounded-card" };
+                let color = if is_on() { "bg-black" } else { "bg-surface" };
+                format!("relative min-w-0 flex-1 overflow-hidden {shape} {color}")
+            }>
                 <video
                     node_ref=video
                     autoplay
@@ -444,52 +451,74 @@ pub fn LivePage() -> impl IntoView {
                     <Welcome
                         opening=Signal::derive(move || status.get() == Status::Opening)
                         problem
-                        on_open=Callback::new(move |()| open(chosen.get_untracked()))
+                        on_open=Callback::new(move |()| open(shared.camera.get_untracked()))
                     />
                 </Show>
-                // The timer is hidden then, but a recording should never go unnoticed.
-                <Show when=move || asleep.get() && recorded().is_some()>
-                    <span class="absolute top-5 right-5 h-3 w-3 rounded-full bg-record"></span>
+                // Always there, because a recording should never go unnoticed.
+                {move || recorded().map(|time| view! {
+                    <span class="absolute top-4 left-4 flex h-8 items-center gap-2 rounded-full bg-record px-3.5 text-sm font-semibold tabular-nums text-bg">
+                        <span class="h-2 w-2 rounded-full bg-bg"></span>
+                        {time}
+                    </span>
+                })}
+                <Show when=is_on>
+                    <div class=move || {
+                        let hidden = if asleep.get() { "translate-y-24 opacity-0" } else { "" };
+                        format!("absolute inset-x-0 bottom-5 flex justify-center transition duration-300 {hidden}")
+                    }>
+                        <div class="flex items-center gap-2 rounded-full bg-bg/80 p-2 ring-1 ring-white/10 backdrop-blur-xl">
+                            <IconButton
+                                icon="power"
+                                label="Turn off the camera"
+                                on_click=Callback::new(move |()| close_camera())
+                            />
+                            <IconButton
+                                icon="flip"
+                                label="Mirror (M)"
+                                active=Signal::derive(move || settings.get().mirrored)
+                                on_click=Callback::new(move |()| settings.update(|s| s.mirrored = !s.mirrored))
+                            />
+                            <button
+                                title="Take a photo (P)"
+                                aria-label="Take a photo"
+                                class="group mx-1 grid h-14 w-14 place-items-center rounded-full border-[3px] border-ink"
+                                on:click=move |_| take_photo()
+                            >
+                                <span class="h-10 w-10 rounded-full bg-ink transition-transform duration-150 group-hover:scale-95 group-active:scale-85"></span>
+                            </button>
+                            <Show when=recorder::is_supported>
+                                <RecordButton recording on_click=Callback::new(move |()| toggle_recording())/>
+                            </Show>
+                            <IconButton
+                                icon=Signal::derive(move || if fullscreen.get() { "minimize" } else { "fullscreen" })
+                                label=Signal::derive(move || if fullscreen.get() { "Leave fullscreen (F)" } else { "Fullscreen (F)" })
+                                on_click=Callback::new(move |()| toggle_fullscreen())
+                            />
+                            {move || capture.get().map(|preview| view! {
+                                <button
+                                    title="Saved. Show in folder"
+                                    aria-label="Saved. Show in folder"
+                                    class="rise h-10 w-10 overflow-hidden rounded-full ring-2 ring-white/20 transition-shadow duration-150 hover:ring-ink"
+                                    on:click=move |_| {
+                                        spawn_local(async move {
+                                            if let Err(error) = ipc::show_last_capture().await {
+                                                toasts.error(error);
+                                            }
+                                        });
+                                    }
+                                >
+                                    <img src=preview alt="" class="h-full w-full object-cover"/>
+                                </button>
+                            })}
+                        </div>
+                    </div>
                 </Show>
             </div>
-            <Deck
-                groups
-                only
-                nothing
-                camera=choice
-                asleep
-                actions=move || view! {
-                    <Show when=is_on>
-                        <IconButton
-                            icon="power"
-                            label="Turn off the camera"
-                            on_click=Callback::new(move |()| close_camera())
-                        />
-                        <IconButton
-                            icon=Signal::derive(move || if fullscreen.get() { "minimize" } else { "fullscreen" })
-                            label=Signal::derive(move || if fullscreen.get() { "Leave fullscreen (F)" } else { "Fullscreen (F)" })
-                            on_click=Callback::new(move |()| toggle_fullscreen())
-                        />
-                    </Show>
-                }
-            >
-                <Show when=is_on>
-                    <span class="w-12 text-right text-sm font-semibold tabular-nums text-record">{recorded}</span>
-                    <Show when=recorder::is_supported fallback=|| view! { <div class="w-12"></div> }>
-                        <RecordButton recording on_click=Callback::new(move |()| toggle_recording())/>
-                    </Show>
-                    <button
-                        title="Take a photo (P)"
-                        aria-label="Take a photo"
-                        class="group grid h-[72px] w-[72px] place-items-center rounded-full border-[3px] border-ink"
-                        on:click=move |_| take_photo()
-                    >
-                        <span class="h-14 w-14 rounded-full bg-ink transition-transform duration-150 group-hover:scale-95 group-active:scale-85"></span>
-                    </button>
-                    <LastCapture/>
-                    <span class="w-12"></span>
-                </Show>
-            </Deck>
+            <Show when=move || !fullscreen.get()>
+                <aside class="flex w-72 shrink-0 flex-col gap-4">
+                    <InView groups only nothing/>
+                </aside>
+            </Show>
         </div>
     }
 }
@@ -506,7 +535,7 @@ fn RecordButton(recording: RwSignal<Recording>, on_click: Callback<()>) -> impl 
             title=label
             aria-label=label
             disabled=move || matches!(recording.get(), Recording::Starting | Recording::Saving)
-            class="grid h-12 w-12 place-items-center rounded-full border-[3px] border-line transition-colors duration-150 hover:border-soft"
+            class="grid h-10 w-10 place-items-center rounded-full transition-colors duration-150 hover:bg-white/10"
             on:click=move |_| on_click.run(())
         >
             {move || if recording.get() == Recording::Saving {
@@ -514,7 +543,7 @@ fn RecordButton(recording: RwSignal<Recording>, on_click: Callback<()>) -> impl 
             } else {
                 view! {
                     <span class=move || {
-                        let shape = if matches!(recording.get(), Recording::On(_)) { "h-4 w-4 rounded-[4px]" } else { "h-7 w-7 rounded-[14px]" };
+                        let shape = if matches!(recording.get(), Recording::On(_)) { "h-4 w-4 rounded-[4px]" } else { "h-5 w-5 rounded-[10px]" };
                         format!("bg-record transition-all duration-200 {shape}")
                     }></span>
                 }.into_any()
@@ -531,26 +560,26 @@ fn Welcome(
     on_open: Callback<()>,
 ) -> impl IntoView {
     view! {
-        <Viewfinder closing=opening>
-            <img src="/mark.svg" alt="" class="mb-6 h-20 w-20"/>
-            <h1 class="wide text-5xl font-bold tracking-tight">"Point it at something"</h1>
-            <p class="mt-4 max-w-md leading-relaxed text-soft">
-                "boxcam names what your camera sees. It knows 80 kinds of things, from people and pets to cups and keyboards."
+        <div class="flex h-full flex-col items-center justify-center p-10 text-center">
+            <img src="/mark.svg" alt="" class="mb-7 h-20 w-20" draggable="false"/>
+            <h1 class="text-4xl font-bold tracking-tight">"See what your camera sees"</h1>
+            <p class="mt-3 max-w-md leading-relaxed text-soft">
+                "boxcam recognises 80 kinds of things, from people and pets to cups and keyboards."
             </p>
             <button
-                class=format!("{BUTTON_PRIMARY} mt-7")
+                class=format!("{BUTTON_PRIMARY} mt-8 !h-12 !px-7 !text-[15px]")
                 disabled=opening
                 on:click=move |_| on_open.run(())
             >
                 {move || if opening.get() {
-                    view! { <Spinner class="h-4 w-4"/> "Opening…" }.into_any()
+                    view! { <Spinner class="h-4 w-4"/> "Turning on…" }.into_any()
                 } else {
-                    view! { <Icon name="camera" class="h-4 w-4"/> "Open camera" }.into_any()
+                    "Turn on camera".into_any()
                 }}
             </button>
             {move || match problem.get() {
                 Some(problem) => view! {
-                    <p class="rise mt-6 max-w-md rounded-control border-l-4 border-record bg-raised px-4 py-3 text-left text-sm" role="alert">{problem}</p>
+                    <p class="rise mt-6 max-w-md rounded-2xl bg-raised px-5 py-3.5 text-sm ring-1 ring-record/50" role="alert">{problem}</p>
                 }.into_any(),
                 None => view! {
                     <p class="mt-6 flex items-center gap-1.5 text-[13px] text-soft">
@@ -559,6 +588,6 @@ fn Welcome(
                     </p>
                 }.into_any(),
             }}
-        </Viewfinder>
+        </div>
     }
 }

@@ -20,30 +20,31 @@ const FRAMES_PER_SECOND: f64 = 30.0;
 /// How often a piece of the recording is written to disk, in milliseconds.
 const PIECE: i32 = 1000;
 
-/// Something that was saved.
-#[derive(Clone, PartialEq)]
-pub struct Capture {
-    pub is_video: bool,
-    /// A small version of it, as a data URL.
-    pub preview: String,
+/// Small enough to show next to the controls, as a data URL.
+fn preview(canvas: &HtmlCanvasElement) -> Result<String, JsValue> {
+    shrink(canvas, 160.0)?.to_data_url_with_type("image/jpeg")
 }
 
-/// Small enough to show next to the controls.
-fn preview(canvas: &HtmlCanvasElement) -> Result<String, JsValue> {
+fn shrink(canvas: &HtmlCanvasElement, longest: f64) -> Result<HtmlCanvasElement, JsValue> {
     let (width, height) = (f64::from(canvas.width()), f64::from(canvas.height()));
-    let scale = 160.0 / width.max(height).max(1.0);
+    let scale = (longest / width.max(height).max(1.0)).min(1.0);
     let (width, height) = (width * scale, height * scale);
     let small = new_canvas();
     super::resize(&small, width, height);
     context(&small)?
         .draw_image_with_html_canvas_element_and_dw_and_dh(canvas, 0.0, 0.0, width, height)?;
-    small.to_data_url_with_type("image/jpeg")
+    Ok(small)
 }
 
-/// Saves the picture with its boxes.
-pub async fn save_photo(picture: &Picture, scene: &Scene) -> Result<Capture, String> {
+/// Saves the picture with its boxes, and returns a small version of it.
+pub async fn save_photo(picture: &Picture, scene: &Scene) -> Result<String, String> {
     let canvas = new_canvas();
     compose(&canvas, picture, scene).map_err(ipc::describe)?;
+    ipc::save_photo(jpeg(&canvas, 0.92).await?).await?;
+    preview(&canvas).map_err(ipc::describe)
+}
+
+async fn jpeg(canvas: &HtmlCanvasElement, quality: f64) -> Result<Uint8Array, String> {
     let (done, blob) = oneshot::channel();
     let callback = Closure::once_into_js(move |blob: Option<Blob>| {
         // Fails only if nobody is waiting any more.
@@ -53,15 +54,11 @@ pub async fn save_photo(picture: &Picture, scene: &Scene) -> Result<Capture, Str
         .to_blob_with_type_and_encoder_options(
             callback.unchecked_ref(),
             "image/jpeg",
-            &JsValue::from(0.92),
+            &JsValue::from(quality),
         )
         .map_err(ipc::describe)?;
     let blob = blob.await.ok().flatten().ok_or("The photo is empty")?;
-    ipc::save_photo(bytes(&blob).await?).await?;
-    Ok(Capture {
-        is_video: false,
-        preview: preview(&canvas).map_err(ipc::describe)?,
-    })
+    bytes(&blob).await
 }
 
 async fn bytes(blob: &Blob) -> Result<Uint8Array, String> {
@@ -153,8 +150,8 @@ impl Recorder {
         })
     }
 
-    /// Ends the recording, and returns once everything is written.
-    pub async fn finish(mut self) -> Result<Capture, String> {
+    /// Ends the recording, and returns its last frame once everything is written.
+    pub async fn finish(mut self) -> Result<String, String> {
         let saved = self.saved.take();
         let preview = preview(&self.canvas).unwrap_or_default();
         drop(self);
@@ -163,10 +160,7 @@ impl Recorder {
             Some(saved) => saved.await.unwrap_or_else(|_| stopped())?,
             None => stopped()?,
         }
-        Ok(Capture {
-            is_video: true,
-            preview,
-        })
+        Ok(preview)
     }
 }
 

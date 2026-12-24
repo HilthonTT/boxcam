@@ -1,13 +1,14 @@
+use boxcam_core::messages::Network;
 use leptos::html::{Canvas, Img, Input};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 use web_sys::{DragEvent, File, Url};
 
 use crate::app::Shared;
-use crate::components::deck::{Deck, LastCapture};
 use crate::components::icons::Icon;
+use crate::components::side::InView;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BUTTON, BUTTON_PRIMARY, Spinner, Viewfinder};
+use crate::components::ui::{BUTTON, BUTTON_PRIMARY, Slider, Spinner};
 use crate::ipc;
 use crate::media::frame::Grabber;
 use crate::media::overlay::{self, Scene};
@@ -23,7 +24,7 @@ const INPUT_SIZE: u32 = 640;
 pub fn PhotoPage() -> impl IntoView {
     let toasts = toasts();
     let settings = settings();
-    let capture = Shared::get().capture;
+    let shared = Shared::get();
     let look = move || Values {
         input_size: INPUT_SIZE,
         mirrored: false,
@@ -36,6 +37,7 @@ pub fn PhotoPage() -> impl IntoView {
     let found = RwSignal::new(Tracks::default());
     let only = RwSignal::new(None::<usize>);
     let dragging = RwSignal::new(false);
+    let saved = RwSignal::new(false);
     let image = NodeRef::<Img>::new();
     let canvas = NodeRef::<Canvas>::new();
     let input = NodeRef::<Input>::new();
@@ -53,6 +55,7 @@ pub fn PhotoPage() -> impl IntoView {
             loaded.set(false);
             found.set(Tracks::default());
             only.set(None);
+            saved.set(false);
             url.set(Some(new));
         }
         Err(error) => toasts.error(ipc::describe(error)),
@@ -68,9 +71,11 @@ pub fn PhotoPage() -> impl IntoView {
         round.update_value(|round| *round += 1);
         let this_round = round.get_value();
         let look = untrack(look);
+        // There is time for the most accurate network.
+        let network = shared.network(Network::Huge);
         busy.set(true);
         spawn_local(async move {
-            let result = detect(Picture::Photo(image), look).await;
+            let result = detect(Picture::Photo(image), look, network).await;
             // The page may be gone, or a newer round may have started.
             if round.try_get_value() != Some(this_round) {
                 return;
@@ -111,7 +116,10 @@ pub fn PhotoPage() -> impl IntoView {
         };
         spawn_local(async move {
             match recorder::save_photo(&Picture::Photo(image), &scene).await {
-                Ok(new) => capture.set(Some(new)),
+                Ok(new) => {
+                    shared.capture.set(Some(new));
+                    saved.try_set(true);
+                }
                 Err(error) => toasts.error(error),
             }
         });
@@ -134,7 +142,7 @@ pub fn PhotoPage() -> impl IntoView {
 
     view! {
         <div
-            class="flex h-full flex-col"
+            class="absolute inset-0 flex gap-4 p-4"
             on:dragover=move |event: DragEvent| {
                 event.prevent_default();
                 dragging.set(true);
@@ -163,17 +171,21 @@ pub fn PhotoPage() -> impl IntoView {
                     input.set_value("");
                 }
             />
-            <div class="relative min-h-0 flex-1">
+            <div class=move || {
+                let look = if dragging.get() { "ring-2 ring-ink" } else { "" };
+                let color = if url.get().is_some() { "bg-black" } else { "bg-surface" };
+                format!("relative min-w-0 flex-1 overflow-hidden rounded-card {color} {look}")
+            }>
                 {move || match url.get() {
                     None => view! {
-                        <Viewfinder closing=dragging>
-                            <h1 class="wide text-4xl font-bold tracking-tight">"What's in your photo?"</h1>
-                            <p class="mt-3 text-soft">"Drop it here, or choose one."</p>
-                            <button class=format!("{BUTTON_PRIMARY} mt-7") on:click=choose>
-                                <Icon name="open" class="h-4 w-4"/>
-                                "Choose photo"
-                            </button>
-                        </Viewfinder>
+                        <div class="rise flex h-full flex-col items-center justify-center p-10 text-center">
+                            <div class="mb-6 grid h-16 w-16 place-items-center rounded-[20px] bg-raised text-soft">
+                                <Icon name="photo" class="h-7 w-7"/>
+                            </div>
+                            <h1 class="text-3xl font-bold tracking-tight">"What's in your photo?"</h1>
+                            <p class="mt-2.5 text-soft">"Drop it here, or choose one."</p>
+                            <button class=format!("{BUTTON_PRIMARY} mt-7") on:click=choose>"Choose photo"</button>
+                        </div>
                     }.into_any(),
                     Some(url) => view! {
                         <img
@@ -188,38 +200,51 @@ pub fn PhotoPage() -> impl IntoView {
                         <canvas node_ref=canvas class="pointer-events-none absolute inset-0 h-full w-full object-contain"></canvas>
                     }.into_any(),
                 }}
-                <Show when=move || dragging.get() && url.get().is_some()>
-                    <div class="pointer-events-none absolute inset-0 border-4 border-focus"></div>
-                </Show>
             </div>
-            <Deck groups=Signal::derive(move || found.with(Tracks::groups)) only nothing>
+            <aside class="flex w-72 shrink-0 flex-col gap-4">
+                <InView groups=Signal::derive(move || found.with(Tracks::groups)) only nothing/>
+                <section class="rounded-card bg-surface p-5">
+                    <Slider
+                        label="Minimum certainty"
+                        min=10
+                        max=90
+                        value=Signal::derive(move || (settings.get().min_confidence * 100.0).round() as u32)
+                        on_change=Callback::new(move |percent: u32| {
+                            settings.update(|s| s.min_confidence = percent as f32 / 100.0);
+                        })
+                    />
+                </section>
+                <div class="flex-1"></div>
                 <Show when=move || url.get().is_some()>
-                    <button class=BUTTON on:click=choose>
-                        <Icon name="open" class="h-4 w-4"/>
-                        "Open"
-                    </button>
-                    <button class=BUTTON_PRIMARY disabled=move || !loaded.get() || busy.get() on:click=save>
-                        {move || if busy.get() {
-                            view! { <Spinner class="h-4 w-4"/> }.into_any()
-                        } else {
-                            view! { <Icon name="save" class="h-4 w-4"/> }.into_any()
-                        }}
-                        "Save"
-                    </button>
-                    <LastCapture/>
+                    <div class="flex gap-2">
+                        <button class=format!("{BUTTON} flex-1") on:click=choose>"Open"</button>
+                        <button
+                            class=format!("{BUTTON_PRIMARY} flex-1")
+                            disabled=move || !loaded.get() || busy.get()
+                            on:click=save
+                        >
+                            {move || if busy.get() {
+                                view! { <Spinner class="h-4 w-4"/> }.into_any()
+                            } else if saved.get() {
+                                "Saved".into_any()
+                            } else {
+                                "Save".into_any()
+                            }}
+                        </button>
+                    </div>
                 </Show>
-            </Deck>
+            </aside>
         </div>
     }
 }
 
-async fn detect(picture: Picture, look: Values) -> Result<Tracks, String> {
+async fn detect(picture: Picture, look: Values, network: Network) -> Result<Tracks, String> {
     let grabber = Grabber::new().map_err(ipc::describe)?;
     let frame = grabber
         .grab(&picture, look.input_size)
         .map_err(ipc::describe)?
         .ok_or("The photo is still loading")?;
-    let report = ipc::detect(&frame, look).await?;
+    let report = ipc::detect(&frame, network, look.input_size, look.min_confidence).await?;
     let mut tracks = Tracks::default();
     tracks.update(
         &report.detections,

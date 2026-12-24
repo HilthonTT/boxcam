@@ -76,7 +76,7 @@ fn boxes(
     unit: f64,
     scene: &Scene,
 ) -> Result<(), JsValue> {
-    context.set_font(&format!("600 {}px Archivo, sans-serif", 13.5 * unit));
+    context.set_font(&format!("600 {}px Figtree, sans-serif", 13.5 * unit));
     context.set_text_baseline("middle");
 
     for track in &scene.tracks {
@@ -93,17 +93,16 @@ fn boxes(
         let [r, g, b] = color_for(track.class);
         let color = format!("rgb({r} {g} {b})");
 
-        // A thin line all around, and strong corners like in a viewfinder.
-        context.set_stroke_style_str(&format!("rgb({r} {g} {b} / 0.45)"));
-        context.set_line_width(unit);
-        context.stroke_rect(left, top, right - left, bottom - top);
-        corners(context, [left, top, right, bottom], unit);
-        // A dark edge keeps them visible on a bright picture.
-        context.set_stroke_style_str("rgb(0 0 0 / 0.45)");
-        context.set_line_width(5.5 * unit);
+        let (box_width, box_height) = (right - left, bottom - top);
+        let radius = (10.0 * unit).min(box_width / 2.0).min(box_height / 2.0);
+        context.begin_path();
+        context.round_rect_with_f64(left, top, box_width, box_height, radius)?;
+        // A dark edge keeps it visible on a bright picture.
+        context.set_stroke_style_str("rgb(0 0 0 / 0.3)");
+        context.set_line_width(4.5 * unit);
         context.stroke();
         context.set_stroke_style_str(&color);
-        context.set_line_width(3.5 * unit);
+        context.set_line_width(2.5 * unit);
         context.stroke();
     }
 
@@ -123,8 +122,8 @@ fn boxes(
         } else {
             name.to_string()
         };
-        let label_width = context.measure_text(&label)?.width() + 14.0 * unit;
-        let label_height = 23.0 * unit;
+        let label_width = context.measure_text(&label)?.width() + 16.0 * unit;
+        let label_height = 24.0 * unit;
         // Above the box if there is room, and always inside the picture.
         let x = left.min(width - label_width).max(0.0);
         let above = top - label_height - 5.0 * unit;
@@ -144,30 +143,14 @@ fn boxes(
         }
         taken.push([x, y, x + label_width, y + label_height]);
         context.begin_path();
-        context.round_rect_with_f64(x, y, label_width, label_height, 3.0 * unit)?;
+        context.round_rect_with_f64(x, y, label_width, label_height, 7.0 * unit)?;
         context.set_fill_style_str(&format!("rgb({r} {g} {b})"));
         context.fill();
-        context.set_fill_style_str("#141312");
-        context.fill_text(&label, x + 7.0 * unit, y + label_height / 2.0 + 0.5 * unit)?;
+        context.set_fill_style_str("#0e0f10");
+        context.fill_text(&label, x + 8.0 * unit, y + label_height / 2.0 + 0.5 * unit)?;
     }
     context.set_global_alpha(1.0);
     Ok(())
-}
-
-fn corners(context: &CanvasRenderingContext2d, [left, top, right, bottom]: [f64; 4], unit: f64) {
-    let shortest = (right - left).min(bottom - top);
-    let length = (shortest * 0.25).min(26.0 * unit);
-    context.begin_path();
-    for (x, y, dx, dy) in [
-        (left, top, length, length),
-        (right, top, -length, length),
-        (right, bottom, -length, -length),
-        (left, bottom, length, -length),
-    ] {
-        context.move_to(x, y + dy);
-        context.line_to(x, y);
-        context.line_to(x + dx, y);
-    }
 }
 
 fn mirror(area: Rect) -> Rect {

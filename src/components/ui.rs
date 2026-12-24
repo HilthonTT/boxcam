@@ -1,9 +1,37 @@
+use boxcam_core::labels::color_for;
 use leptos::prelude::*;
 
 use crate::components::icons::Icon;
 
-pub const BUTTON: &str = "inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control bg-raised px-5 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-pressed disabled:opacity-40";
-pub const BUTTON_PRIMARY: &str = "inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control bg-focus px-5 text-sm font-semibold text-on-focus transition-colors duration-150 hover:bg-focus-hi disabled:opacity-60";
+pub const BUTTON: &str = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-raised px-5 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40";
+pub const BUTTON_PRIMARY: &str = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-5 text-sm font-semibold text-bg transition-colors duration-150 hover:bg-white disabled:opacity-60";
+
+/// A page that scrolls, with a title and room for buttons next to it.
+#[component]
+pub fn PageFrame(
+    title: &'static str,
+    #[prop(optional, into)] actions: ViewFn,
+    children: Children,
+) -> impl IntoView {
+    view! {
+        <div class="absolute inset-0 overflow-y-auto">
+            <div class="mx-auto flex max-w-6xl flex-col gap-6 px-10 py-9">
+                <header class="flex min-h-10 flex-wrap items-center justify-between gap-4">
+                    <h1 class="text-[26px] font-bold tracking-tight">{title}</h1>
+                    <div class="flex items-center gap-2">{actions.run()}</div>
+                </header>
+                {children()}
+            </div>
+        </div>
+    }
+}
+
+/// The colour of a kind of object, the same as its boxes.
+#[component]
+pub fn Swatch(class: usize) -> impl IntoView {
+    let [r, g, b] = color_for(class);
+    view! { <span class="h-2.5 w-2.5 shrink-0 rounded-full" style=format!("background: rgb({r} {g} {b})")></span> }
+}
 
 #[component]
 pub fn Spinner(#[prop(default = "h-6 w-6")] class: &'static str) -> impl IntoView {
@@ -12,29 +40,6 @@ pub fn Spinner(#[prop(default = "h-6 w-6")] class: &'static str) -> impl IntoVie
             <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-opacity="0.25" stroke-width="2.5"></circle>
             <path d="M21.5 12a9.5 9.5 0 0 0-9.5-9.5" stroke="currentColor" stroke-width="2.5"></path>
         </svg>
-    }
-}
-
-/// The corners of a viewfinder around something. They close in on it when
-/// `closing` is set.
-#[component]
-pub fn Viewfinder(
-    #[prop(optional, into)] closing: Signal<bool>,
-    children: Children,
-) -> impl IntoView {
-    view! {
-        <div class="grid h-full place-items-center p-6">
-            <div
-                class="viewfinder relative grid h-full max-h-[460px] w-full max-w-[760px] place-items-center"
-                data-closing=move || closing.get().to_string()
-            >
-                <i></i>
-                <i></i>
-                <i></i>
-                <i></i>
-                <div class="flex flex-col items-center p-12 text-center">{children()}</div>
-            </div>
-        </div>
     }
 }
 
@@ -53,8 +58,8 @@ pub fn IconButton(
             title=label
             aria-label=label
             class=move || {
-                let color = if active.get() { "bg-raised text-focus" } else { "text-soft hover:bg-raised hover:text-ink" };
-                format!("grid h-10 w-10 shrink-0 place-items-center rounded-control transition-colors duration-150 {color}")
+                let color = if active.get() { "bg-white/15 text-ink" } else { "text-soft hover:bg-white/10 hover:text-ink" };
+                format!("grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors duration-150 {color}")
             }
             on:click=move |_| on_click.run(())
         >
@@ -74,15 +79,15 @@ where
     T: Copy + PartialEq + Send + Sync + 'static,
 {
     view! {
-        <div class="flex rounded-control bg-body p-1">
+        <div class="flex rounded-full bg-raised p-1">
             {options
                 .into_iter()
                 .map(|(option, label)| view! {
                     <button
                         aria-pressed=move || (value.get() == option).to_string()
                         class=move || {
-                            let color = if value.get() == option { "bg-ink text-body" } else { "text-soft hover:text-ink" };
-                            format!("h-8 flex-1 rounded-[7px] text-[13px] font-semibold transition-colors duration-150 {color}")
+                            let color = if value.get() == option { "bg-ink text-bg" } else { "text-soft hover:text-ink" };
+                            format!("h-8 flex-1 px-4 rounded-full text-[13px] font-semibold transition-colors duration-150 {color}")
                         }
                         on:click=move |_| on_change.run(option)
                     >{label}</button>
@@ -107,12 +112,12 @@ pub fn Toggle(
         >
             {label}
             <span class=move || {
-                let color = if value.get() { "bg-focus" } else { "bg-line" };
-                format!("relative h-6 w-10 shrink-0 rounded-[7px] transition-colors duration-150 {color}")
+                let color = if value.get() { "bg-ink" } else { "bg-hover" };
+                format!("relative h-6 w-10 shrink-0 rounded-full transition-colors duration-150 {color}")
             }>
                 <span class=move || {
-                    let place = if value.get() { "translate-x-4 bg-on-focus" } else { "bg-soft" };
-                    format!("absolute top-1 left-1 h-4 w-4 rounded-[4px] transition-transform duration-150 {place}")
+                    let place = if value.get() { "translate-x-4 bg-bg" } else { "bg-soft" };
+                    format!("absolute top-1 left-1 h-4 w-4 rounded-full transition-transform duration-150 {place}")
                 }></span>
             </span>
         </button>

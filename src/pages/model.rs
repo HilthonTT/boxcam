@@ -2,7 +2,7 @@ use boxcam_core::messages::ModelStatus;
 use leptos::prelude::*;
 
 use crate::components::icons::Icon;
-use crate::components::ui::{BUTTON_PRIMARY, Viewfinder};
+use crate::components::ui::BUTTON_PRIMARY;
 
 /// Shown instead of the other pages while there is no model that works.
 #[component]
@@ -26,16 +26,19 @@ pub fn ModelPage(status: Result<ModelStatus, String>, retry: Callback<()>) -> im
         ),
     };
     view! {
-        <Viewfinder>
-            <h1 class="wide text-4xl font-bold tracking-tight">{title}</h1>
-            <p class="mt-3 max-w-md leading-relaxed text-soft">{text}</p>
-            {detail.map(|detail| view! {
-                <pre class="mt-5 max-h-40 w-full max-w-lg select-text overflow-y-auto whitespace-pre-wrap break-all rounded-control bg-raised px-4 py-3 text-left font-mono text-xs">{detail}</pre>
-            })}
-            <button class=format!("{BUTTON_PRIMARY} mt-7") on:click=move |_| retry.run(())>
-                <Icon name="refresh" class="h-4 w-4"/>
-                "Try again"
-            </button>
-        </Viewfinder>
+        <div class="grid h-screen place-items-center p-10">
+            <div class="rise flex max-w-lg flex-col items-center text-center">
+                <img src="/mark.svg" alt="" class="mb-7 h-16 w-16"/>
+                <h1 class="text-3xl font-bold tracking-tight">{title}</h1>
+                <p class="mt-3 leading-relaxed text-soft">{text}</p>
+                {detail.map(|detail| view! {
+                    <pre class="mt-6 max-h-40 w-full select-text overflow-y-auto whitespace-pre-wrap break-all rounded-2xl bg-surface px-5 py-4 text-left font-mono text-xs">{detail}</pre>
+                })}
+                <button class=format!("{BUTTON_PRIMARY} mt-7") on:click=move |_| retry.run(())>
+                    <Icon name="refresh" class="h-4 w-4"/>
+                    "Try again"
+                </button>
+            </div>
+        </div>
     }
 }

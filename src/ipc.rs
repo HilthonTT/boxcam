@@ -6,7 +6,6 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
 
 use crate::media::frame::Frame;
-use crate::settings::Values;
 
 #[wasm_bindgen]
 extern "C" {
@@ -51,18 +50,19 @@ pub async fn load_model() -> Result<ModelStatus, String> {
 
 /// The pixels are sent as they are, because turning them into JSON would take
 /// longer than detecting what is in them.
-pub async fn detect(frame: &Frame, settings: Values) -> Result<Report, String> {
+pub async fn detect(
+    frame: &Frame,
+    network: Network,
+    input_size: u32,
+    min_confidence: f32,
+) -> Result<Report, String> {
     let text = |value: String| JsValue::from(value);
     let headers = object(&[
         (headers::WIDTH, text(frame.width.to_string())),
         (headers::HEIGHT, text(frame.height.to_string())),
-        // There is no choice in the interface yet.
-        (headers::NETWORK, text(Network::Nano.letter().to_string())),
-        (headers::INPUT_SIZE, text(settings.input_size.to_string())),
-        (
-            headers::MIN_CONFIDENCE,
-            text(settings.min_confidence.to_string()),
-        ),
+        (headers::NETWORK, text(network.letter().to_string())),
+        (headers::INPUT_SIZE, text(input_size.to_string())),
+        (headers::MIN_CONFIDENCE, text(min_confidence.to_string())),
     ]);
     let pixels = Uint8Array::from(frame.pixels.as_slice());
     call("detect", pixels.into(), object(&[("headers", headers)])).await

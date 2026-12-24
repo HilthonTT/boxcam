@@ -82,23 +82,22 @@ pub const COCO: [&str; 80] = [
     "toothbrush",
 ];
 
-/// Red, green and blue. The same class always gets the same colour.
+/// Red, green and blue. The same class always gets the same colour. Neighbours
+/// can be told apart on a dark background, also by people who are colour blind.
 pub fn color_for(class: usize) -> [u8; 3] {
-    match class {
-        0 => [0, 255, 128], // person
-        1 => [255, 0, 200], // bicycle
-        2 => [255, 128, 0], // car
-        _ => {
-            const OTHERS: [[u8; 3]; 5] = [
-                [0, 190, 255],
-                [255, 220, 0],
-                [255, 110, 110],
-                [180, 140, 255],
-                [120, 230, 230],
-            ];
-            OTHERS[class % OTHERS.len()]
-        }
-    }
+    const COLORS: [[u8; 3]; 8] = [
+        [0x33, 0x8c, 0xed],
+        [0xe7, 0x66, 0x24],
+        [0x00, 0xa8, 0x88],
+        [0xd2, 0x8e, 0x05],
+        [0xe2, 0x4d, 0x8b],
+        [0x0a, 0xac, 0x23],
+        [0x98, 0x87, 0xef],
+        [0xeb, 0x62, 0x63],
+    ];
+    // Shifts per group, so that common kinds such as people, dogs, cats, cars,
+    // cups and laptops all differ.
+    COLORS[(class + class / COLORS.len() * 2) % COLORS.len()]
 }
 
 /// "1 bus", "2 buses", "no people".

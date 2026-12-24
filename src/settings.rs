@@ -1,6 +1,8 @@
 //! Choices that are remembered until the next start.
 
+use boxcam_core::messages::Network;
 use leptos::prelude::*;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 const KEY: &str = "boxcam.settings";
@@ -14,6 +16,8 @@ pub struct Values {
     pub min_confidence: f32,
     pub mirrored: bool,
     pub show_confidence: bool,
+    /// The network to use, if it is there.
+    pub network: Network,
 }
 
 impl Default for Values {
@@ -23,6 +27,7 @@ impl Default for Values {
             min_confidence: 0.4,
             mirrored: true,
             show_confidence: true,
+            network: Network::Nano,
         }
     }
 }
@@ -32,18 +37,27 @@ pub struct Settings(pub RwSignal<Values>);
 
 impl Settings {
     pub fn provide() {
-        let stored = storage()
-            .and_then(|storage| storage.get_item(KEY).ok()?)
-            .and_then(|text| serde_json::from_str(&text).ok());
-        let values = RwSignal::new(stored.unwrap_or_default());
-        Effect::new(move |_| {
-            if let (Some(storage), Ok(text)) = (storage(), serde_json::to_string(&values.get())) {
-                // Not being able to remember the settings is no reason to stop.
-                let _ = storage.set_item(KEY, &text);
-            }
-        });
-        provide_context(Self(values));
+        provide_context(Self(remembered(KEY)));
     }
+}
+
+/// A signal that has the same value again at the next start.
+pub fn remembered<T>(key: &'static str) -> RwSignal<T>
+where
+    T: Default + Serialize + DeserializeOwned + Send + Sync + 'static,
+{
+    let stored = storage()
+        .and_then(|storage| storage.get_item(key).ok()?)
+        .and_then(|text| serde_json::from_str(&text).ok());
+    let value = RwSignal::new(stored.unwrap_or_default());
+    Effect::new(move |_| {
+        let text = value.with(|value| serde_json::to_string(value));
+        if let (Some(storage), Ok(text)) = (storage(), text) {
+            // Not being able to remember something is no reason to stop.
+            let _ = storage.set_item(key, &text);
+        }
+    });
+    value
 }
 
 pub fn settings() -> RwSignal<Values> {

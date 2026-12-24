@@ -1,36 +1,69 @@
-use boxcam_core::messages::ModelStatus;
+use boxcam_core::messages::{ModelStatus, Network};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::components::rail::Rail;
 use crate::components::toasts::{ToastHost, Toasts};
 use crate::components::ui::Spinner;
 use crate::ipc;
-use crate::media::recorder::Capture;
+use crate::media::camera::Camera;
 use crate::pages::live::LivePage;
 use crate::pages::model::ModelPage;
 use crate::pages::photo::PhotoPage;
+use crate::pages::settings::SettingsPage;
 use crate::settings::Settings;
 
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Page {
     Live,
     Photo,
+    Settings,
 }
 
-/// What stays the same when another page opens.
+/// What more than one page needs.
 #[derive(Clone, Copy)]
 pub struct Shared {
     pub page: RwSignal<Page>,
-    /// Whether the camera should be on whenever its page is open.
-    pub camera_wanted: RwSignal<bool>,
     pub fullscreen: RwSignal<bool>,
-    /// The newest photo or recording.
-    pub capture: RwSignal<Option<Capture>>,
+    /// The networks that are there, from fast to accurate.
+    pub networks: RwSignal<Vec<Network>>,
+    /// Whether the camera is on.
+    pub live: RwSignal<bool>,
+    pub cameras: RwSignal<Vec<Camera>>,
+    /// The id of the camera to use, or else the one the system prefers.
+    pub camera: RwSignal<Option<String>>,
+    /// How often per second the camera is looked at.
+    pub speed: RwSignal<f64>,
+    /// A small version of the newest photo or recording, as a data URL.
+    pub capture: RwSignal<Option<String>>,
 }
 
 impl Shared {
+    fn provide() -> Self {
+        let shared = Self {
+            page: RwSignal::new(Page::Live),
+            fullscreen: RwSignal::new(false),
+            networks: RwSignal::new(Vec::new()),
+            live: RwSignal::new(false),
+            cameras: RwSignal::new(Vec::new()),
+            camera: RwSignal::new(None),
+            speed: RwSignal::new(0.0),
+            capture: RwSignal::new(None),
+        };
+        provide_context(shared);
+        shared
+    }
+
     pub fn get() -> Self {
         expect_context()
+    }
+
+    /// The wanted network, or else the closest one that is faster.
+    pub fn network(&self, wanted: Network) -> Network {
+        self.networks.with_untracked(|there| {
+            let faster = there.iter().rev().find(|network| **network <= wanted);
+            faster.or(there.first()).copied().unwrap_or(wanted)
+        })
     }
 }
 
@@ -38,43 +71,53 @@ impl Shared {
 pub fn App() -> impl IntoView {
     Toasts::provide();
     Settings::provide();
-    let page = RwSignal::new(Page::Live);
-    provide_context(Shared {
-        page,
-        camera_wanted: RwSignal::new(false),
-        fullscreen: RwSignal::new(false),
-        capture: RwSignal::new(None),
-    });
+    let shared = Shared::provide();
 
     let model = RwSignal::new(None::<Result<ModelStatus, String>>);
     let load = move || {
         model.set(None);
-        spawn_local(async move { model.set(Some(ipc::load_model().await)) });
+        spawn_local(async move {
+            let status = ipc::load_model().await;
+            if let Ok(ModelStatus::Ready { networks }) = &status {
+                shared.networks.set(networks.clone());
+            }
+            model.set(Some(status));
+        });
     };
     load();
 
-    // Only rebuild the page when it changes, as that switches off the camera.
     let ready = Memo::new(move |_| matches!(model.get(), Some(Ok(ModelStatus::Ready { .. }))));
+    let page = shared.page;
 
     view! {
-        <main class="h-screen w-screen select-none overflow-hidden">
-            {move || {
-                if ready.get() {
-                    return match page.get() {
-                        Page::Live => view! { <LivePage/> }.into_any(),
-                        Page::Photo => view! { <PhotoPage/> }.into_any(),
-                    };
-                }
-                match model.get() {
-                    None => view! {
-                        <div class="grid h-full place-items-center text-focus"><Spinner/></div>
-                    }.into_any(),
-                    Some(status) => view! {
-                        <ModelPage status retry=Callback::new(move |()| load())/>
-                    }.into_any(),
-                }
-            }}
-        </main>
+        {move || {
+            if ready.get() {
+                return view! {
+                    <div class="flex h-screen w-screen select-none overflow-hidden">
+                        <Show when=move || !shared.fullscreen.get()>
+                            <Rail/>
+                        </Show>
+                        <main class="relative min-w-0 flex-1">
+                            // Always there, so the camera keeps watching.
+                            <LivePage/>
+                            {move || match page.get() {
+                                Page::Live => ().into_any(),
+                                Page::Photo => view! { <PhotoPage/> }.into_any(),
+                                Page::Settings => view! { <SettingsPage/> }.into_any(),
+                            }}
+                        </main>
+                    </div>
+                }.into_any();
+            }
+            match model.get() {
+                None => view! {
+                    <div class="grid h-screen place-items-center text-soft"><Spinner/></div>
+                }.into_any(),
+                Some(status) => view! {
+                    <ModelPage status retry=Callback::new(move |()| load())/>
+                }.into_any(),
+            }
+        }}
         <ToastHost/>
     }
 }

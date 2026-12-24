@@ -79,12 +79,15 @@ pub fn resize(canvas: &HtmlCanvasElement, width: f64, height: f64) {
     }
 }
 
-/// Resolves when the screen is about to be drawn again. Never while the window
-/// is hidden, so nothing is detected then.
+/// Resolves when the screen is about to be drawn again. While the window is
+/// hidden that doesn't happen, so then it is about twice per second: enough to
+/// notice who comes by.
 pub async fn next_repaint() {
     let promise = js_sys::Promise::new(&mut |resolve, _| {
-        // Without a window there is nothing to wait for or to draw on.
-        let _ = leptos::prelude::window().request_animation_frame(&resolve);
+        let window = leptos::prelude::window();
+        // Whichever is first. Without a window, there is nothing to wait for.
+        let _ = window.request_animation_frame(&resolve);
+        let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, 500);
     });
     let _ = JsFuture::from(promise).await;
 }
