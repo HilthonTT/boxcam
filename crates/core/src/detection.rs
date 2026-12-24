@@ -1,5 +1,7 @@
+use serde::{Deserialize, Serialize};
+
 /// A box, in pixels of the photo it was found in.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Rect {
     pub left: f32,
     pub top: f32,
@@ -7,7 +9,7 @@ pub struct Rect {
     pub bottom: f32,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Detection {
     pub area: Rect,
     /// Position in [`crate::labels::COCO`].
