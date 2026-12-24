@@ -4,7 +4,7 @@
 //! of which contain more fields. We only need the path model > graph > tensors.
 
 use crate::network::Conv;
-use std::collections::{HashMap, btree_map::Values};
+use std::collections::HashMap;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -14,7 +14,9 @@ pub struct Weights {
 
 impl Weights {
     pub fn load(path: &str) -> Result<Self> {
-        let file = std::fs::read(path).map_err(|e| format!("Cannot open {path}: {e}"))?;
+        let file = std::fs::read(path).map_err(|e| {
+            format!("Cannot open {path}: {e} (see README.md for how to get the model)")
+        })?;
         Self::parse(&file).map_err(|e| format!("Cannot read {path}: {e}").into())
     }
 
@@ -70,7 +72,8 @@ impl Weights {
 /// Returns nothing for tensors that aren't ordinary 32-bit numbers.
 fn read_tensor(bytes: &[u8]) -> Result<Option<(String, Vec<usize>, Vec<f32>)>> {
     const FLOAT32: u64 = 1;
-    let (mut name, mut shape, mut kind, mut raw) = (String::new(), Vec::new(), 0, &[][..]);
+    let (mut name, mut shape, mut kind) = (String::new(), Vec::new(), 0);
+    let mut data = Vec::new();
 
     for (number, value) in fields(bytes)? {
         match (number, value) {
@@ -82,8 +85,10 @@ fn read_tensor(bytes: &[u8]) -> Result<Option<(String, Vec<usize>, Vec<f32>)>> {
                 }
             }
             (2, Value::Number(n)) => kind = n,
+            // The numbers are in field 4 or field 9, depending on who wrote the
+            // file. Both hold the same little-endian bytes.
+            (4 | 9, Value::Bytes(bytes)) => data.extend_from_slice(bytes),
             (8, Value::Bytes(text)) => name = String::from_utf8_lossy(text).into_owned(),
-            (9, Value::Bytes(data)) => raw = data,
             _ => {}
         }
     }
@@ -92,7 +97,7 @@ fn read_tensor(bytes: &[u8]) -> Result<Option<(String, Vec<usize>, Vec<f32>)>> {
         return Ok(None);
     }
 
-    let values = raw
+    let values = data
         .chunks_exact(4)
         .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
 
@@ -154,4 +159,25 @@ fn number_from(bytes: &mut &[u8]) -> Result<u64> {
     }
 
     Err("not a valid ONNX file".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_numbers_from_either_field() {
+        let numbers: Vec<u8> = [1.5f32, -2.0]
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
+        for field in [4u8, 9] {
+            // Shape [2], kind float32, name "x", then 8 bytes of numbers.
+            let mut tensor = vec![1 << 3, 2, 2 << 3, 1, (8 << 3) | 2, 1, b'x'];
+            tensor.extend([(field << 3) | 2, 8]);
+            tensor.extend(&numbers);
+            let expected = ("x".to_string(), vec![2], vec![1.5, -2.0]);
+            assert_eq!(read_tensor(&tensor).unwrap(), Some(expected));
+        }
+    }
 }
