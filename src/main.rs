@@ -1,3 +1,4 @@
+mod components;
 mod ipc;
 mod media;
 mod settings;
