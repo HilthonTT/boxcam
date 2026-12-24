@@ -15,6 +15,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(model::LoadedModels::default())
         .manage(commands::captures::Recording::default())
         // The interface only asks for the camera once someone turns it on there,
@@ -46,6 +47,7 @@ fn main() {
             commands::history::history_of,
             commands::history::find_sightings,
             commands::history::forget_history,
+            commands::alerts::notify,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run boxcam");

@@ -2,12 +2,14 @@ use boxcam_core::messages::{ModelStatus, Network};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::alerts::Alerts;
 use crate::components::lightbox::{Lightbox, Shown};
 use crate::components::rail::Rail;
 use crate::components::toasts::{ToastHost, Toasts};
 use crate::components::ui::Spinner;
 use crate::ipc;
 use crate::media::camera::Camera;
+use crate::pages::alerts::AlertsPage;
 use crate::pages::gallery::GalleryPage;
 use crate::pages::history::HistoryPage;
 use crate::pages::live::LivePage;
@@ -22,6 +24,7 @@ pub enum Page {
     Photo,
     History,
     Gallery,
+    Alerts,
     Settings,
 }
 
@@ -84,6 +87,7 @@ impl Shared {
 pub fn App() -> impl IntoView {
     Toasts::provide();
     Settings::provide();
+    Alerts::provide();
     let shared = Shared::provide();
     let settings = settings();
 
@@ -126,6 +130,7 @@ pub fn App() -> impl IntoView {
                                 Page::Photo => view! { <PhotoPage/> }.into_any(),
                                 Page::History => view! { <HistoryPage/> }.into_any(),
                                 Page::Gallery => view! { <GalleryPage/> }.into_any(),
+                                Page::Alerts => view! { <AlertsPage/> }.into_any(),
                                 Page::Settings => view! { <SettingsPage/> }.into_any(),
                             }}
                         </main>

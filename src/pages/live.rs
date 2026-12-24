@@ -8,6 +8,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::Closure;
 use web_sys::MediaStream;
 
+use crate::alerts::Alerts;
 use crate::app::{Page, Shared};
 use crate::components::icons::Icon;
 use crate::components::side::{Activity, InView};
@@ -51,6 +52,7 @@ enum Recording {
 pub fn LivePage() -> impl IntoView {
     let toasts = toasts();
     let settings = settings();
+    let alerts = Alerts::get();
     let shared = Shared::get();
     let Shared {
         fullscreen,
@@ -103,6 +105,19 @@ pub fn LivePage() -> impl IntoView {
         });
     };
 
+    // Without a flash, for alerts.
+    let save_photo = move || {
+        let (Some(picture), Some(scene)) = (picture(), scene()) else {
+            return;
+        };
+        spawn_local(async move {
+            match recorder::save_photo(&picture, &scene).await {
+                Ok(new) => capture.set(Some(new)),
+                Err(error) => toasts.error(error),
+            }
+        });
+    };
+
     let remember = move |news: News| {
         let is_new = matches!(news, News::Appeared(_));
         let (News::Appeared(sighting) | News::WentOn(sighting)) = news;
@@ -113,6 +128,9 @@ pub fn LivePage() -> impl IntoView {
                     activity.remove(0);
                 }
             });
+            if alerts.appeared(&sighting, toasts) {
+                save_photo();
+            }
         }
         if !settings.get_untracked().remember {
             return;
@@ -327,15 +345,7 @@ pub fn LivePage() -> impl IntoView {
 
     let take_photo = move || {
         flashes.update(|flashes| *flashes += 1);
-        let (Some(picture), Some(scene)) = (picture(), scene()) else {
-            return;
-        };
-        spawn_local(async move {
-            match recorder::save_photo(&picture, &scene).await {
-                Ok(new) => capture.set(Some(new)),
-                Err(error) => toasts.error(error),
-            }
-        });
+        save_photo();
     };
 
     let toggle_recording = move || {

@@ -5,6 +5,8 @@ use crate::components::icons::Icon;
 
 pub const BUTTON: &str = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-raised px-5 text-sm font-semibold text-ink transition-colors duration-150 hover:bg-hover disabled:opacity-40";
 pub const BUTTON_PRIMARY: &str = "inline-flex h-10 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-5 text-sm font-semibold text-bg transition-colors duration-150 hover:bg-white disabled:opacity-60";
+pub const FIELD: &str =
+    "h-10 w-full rounded-full bg-raised px-4 text-sm text-ink placeholder:text-faint";
 
 /// A page that scrolls, with a title and room for buttons next to it.
 #[component]

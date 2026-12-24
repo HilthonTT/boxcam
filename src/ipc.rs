@@ -161,3 +161,8 @@ pub async fn forget_history(keep_days: u32) -> Result<(), String> {
     let arguments = object(&[("keepDays", keep_days.into())]);
     call("forget_history", arguments, JsValue::UNDEFINED).await
 }
+
+pub async fn notify(title: &str, text: &str) -> Result<(), String> {
+    let arguments = object(&[("title", title.into()), ("text", text.into())]);
+    call("notify", arguments, JsValue::UNDEFINED).await
+}

@@ -13,6 +13,7 @@ pub fn Rail() -> impl IntoView {
             <Item page=Page::Photo icon="photo" label="Photo"/>
             <Item page=Page::History icon="history" label="History"/>
             <Item page=Page::Gallery icon="gallery" label="Gallery"/>
+            <Item page=Page::Alerts icon="bell" label="Alerts"/>
             <div class="flex-1"></div>
             <Item page=Page::Settings icon="settings" label="Settings"/>
         </nav>

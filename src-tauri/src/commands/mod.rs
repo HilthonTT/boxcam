@@ -1,5 +1,6 @@
 //! What the interface can ask the app to do.
 
+pub mod alerts;
 pub mod captures;
 pub mod detection;
 pub mod history;
