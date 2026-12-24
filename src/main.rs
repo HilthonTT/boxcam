@@ -1,11 +1,11 @@
+mod app;
 mod components;
 mod ipc;
 mod media;
+mod pages;
 mod settings;
-
-use leptos::prelude::*;
 
 fn main() {
     console_error_panic_hook::set_once();
-    leptos::mount::mount_to_body(|| view! { <h1>"boxcam"</h1> });
+    leptos::mount::mount_to_body(app::App);
 }
