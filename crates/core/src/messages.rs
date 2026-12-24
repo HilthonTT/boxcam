@@ -81,3 +81,14 @@ impl Network {
         }
     }
 }
+
+/// A photo or recording that was saved.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Capture {
+    pub path: String,
+    pub name: String,
+    pub is_video: bool,
+    /// In milliseconds since 1970.
+    pub made: i64,
+    pub bytes: u64,
+}

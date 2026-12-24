@@ -26,6 +26,26 @@ pub fn PageFrame(
     }
 }
 
+/// Shown where there is nothing yet, with what to do about it.
+#[component]
+pub fn Empty(
+    icon: &'static str,
+    title: &'static str,
+    text: &'static str,
+    #[prop(optional)] children: Option<Children>,
+) -> impl IntoView {
+    view! {
+        <div class="rise flex flex-col items-center rounded-card bg-surface px-8 py-20 text-center">
+            <div class="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-raised text-soft">
+                <Icon name=icon class="h-6 w-6"/>
+            </div>
+            <h2 class="text-lg font-semibold">{title}</h2>
+            <p class="mt-1.5 max-w-sm text-sm leading-relaxed text-soft">{text}</p>
+            {children.map(|children| view! { <div class="mt-6">{children()}</div> })}
+        </div>
+    }
+}
+
 /// The colour of a kind of object, the same as its boxes.
 #[component]
 pub fn Swatch(class: usize) -> impl IntoView {

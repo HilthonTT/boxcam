@@ -496,15 +496,12 @@ pub fn LivePage() -> impl IntoView {
                             />
                             {move || capture.get().map(|preview| view! {
                                 <button
-                                    title="Saved. Show in folder"
-                                    aria-label="Saved. Show in folder"
+                                    title="Saved. Show the gallery"
+                                    aria-label="Saved. Show the gallery"
                                     class="rise h-10 w-10 overflow-hidden rounded-full ring-2 ring-white/20 transition-shadow duration-150 hover:ring-ink"
                                     on:click=move |_| {
-                                        spawn_local(async move {
-                                            if let Err(error) = ipc::show_last_capture().await {
-                                                toasts.error(error);
-                                            }
-                                        });
+                                        leave_fullscreen();
+                                        shared.page.set(Page::Gallery);
                                     }
                                 >
                                     <img src=preview alt="" class="h-full w-full object-cover"/>

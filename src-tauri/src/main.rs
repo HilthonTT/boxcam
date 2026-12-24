@@ -7,6 +7,7 @@ mod linux;
 mod model;
 
 use tauri::webview::{PermissionKind, PermissionResponse};
+use tauri::{AppHandle, Manager};
 
 fn main() {
     #[cfg(target_os = "linux")]
@@ -16,16 +17,16 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(model::LoadedModels::default())
         .manage(commands::captures::Recording::default())
-        .manage(commands::captures::LastCapture::default())
         // The interface only asks for the camera once someone turns it on there,
         // so a second question from the webview would add nothing.
         .on_permission_request(|_, kind| match kind {
             PermissionKind::Camera => PermissionResponse::Allow,
             _ => PermissionResponse::Deny,
         })
-        .setup(|_app| {
+        .setup(|app| {
             #[cfg(target_os = "linux")]
-            linux::enable_camera(_app)?;
+            linux::enable_camera(app)?;
+            show_pictures(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -35,8 +36,18 @@ fn main() {
             commands::captures::start_recording,
             commands::captures::write_recording,
             commands::captures::finish_recording,
-            commands::captures::show_last_capture,
+            commands::captures::list_captures,
+            commands::captures::delete_capture,
+            commands::captures::open_capture,
+            commands::captures::reveal_capture,
         ])
         .run(tauri::generate_context!())
         .expect("failed to run boxcam");
+}
+
+/// Lets the interface show the photos that boxcam saved, and nothing else.
+fn show_pictures(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let photos = commands::captures::photos(app)?;
+    app.asset_protocol_scope().allow_directory(photos, true)?;
+    Ok(())
 }

@@ -2,11 +2,13 @@ use boxcam_core::messages::{ModelStatus, Network};
 use leptos::prelude::*;
 use leptos::task::spawn_local;
 
+use crate::components::lightbox::{Lightbox, Shown};
 use crate::components::rail::Rail;
 use crate::components::toasts::{ToastHost, Toasts};
 use crate::components::ui::Spinner;
 use crate::ipc;
 use crate::media::camera::Camera;
+use crate::pages::gallery::GalleryPage;
 use crate::pages::live::LivePage;
 use crate::pages::model::ModelPage;
 use crate::pages::photo::PhotoPage;
@@ -17,6 +19,7 @@ use crate::settings::Settings;
 pub enum Page {
     Live,
     Photo,
+    Gallery,
     Settings,
 }
 
@@ -36,6 +39,7 @@ pub struct Shared {
     pub speed: RwSignal<f64>,
     /// A small version of the newest photo or recording, as a data URL.
     pub capture: RwSignal<Option<String>>,
+    pub shown: RwSignal<Option<Shown>>,
 }
 
 impl Shared {
@@ -49,6 +53,7 @@ impl Shared {
             camera: RwSignal::new(None),
             speed: RwSignal::new(0.0),
             capture: RwSignal::new(None),
+            shown: RwSignal::new(None),
         };
         provide_context(shared);
         shared
@@ -103,10 +108,12 @@ pub fn App() -> impl IntoView {
                             {move || match page.get() {
                                 Page::Live => ().into_any(),
                                 Page::Photo => view! { <PhotoPage/> }.into_any(),
+                                Page::Gallery => view! { <GalleryPage/> }.into_any(),
                                 Page::Settings => view! { <SettingsPage/> }.into_any(),
                             }}
                         </main>
                     </div>
+                    <Lightbox/>
                 }.into_any();
             }
             match model.get() {

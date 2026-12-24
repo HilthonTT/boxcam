@@ -1,57 +1,30 @@
 //! Saves photos and recordings in the user's own folders.
 
 use super::{Result, readable};
-use std::fs::File;
+use boxcam_core::messages::Capture;
+use std::fs::{DirEntry, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
+use std::time::UNIX_EPOCH;
 use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// In bytes. Even a single frame takes more than this.
 const SMALLEST_RECORDING: u64 = 2048;
+const VIDEOS: [&str; 2] = ["webm", "mp4"];
 
 /// The recording that is being made. It arrives in pieces, so a long one never
 /// has to fit in memory and a crash loses only the last second.
 #[derive(Default)]
 pub struct Recording(Mutex<Option<(File, PathBuf)>>);
 
-/// The newest photo or recording, so that it can be shown in its folder.
-#[derive(Default)]
-pub struct LastCapture(Mutex<Option<PathBuf>>);
-
-impl LastCapture {
-    fn set(&self, path: PathBuf) {
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(path);
-    }
-}
-
 #[tauri::command]
-pub async fn show_last_capture(app: AppHandle, last: State<'_, LastCapture>) -> Result<()> {
-    let path = last
-        .0
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    let path = path.ok_or("Nothing was saved yet")?;
-    app.opener()
-        .reveal_item_in_dir(&path)
-        .map_err(|_| format!("The folder didn't open. The file is {}", path.display()))
-}
-
-#[tauri::command]
-pub async fn save_photo(
-    app: AppHandle,
-    request: Request<'_>,
-    last: State<'_, LastCapture>,
-) -> Result<()> {
+pub async fn save_photo(app: AppHandle, request: Request<'_>) -> Result<()> {
     let bytes = body(&request)?;
-    let pictures = app.path().picture_dir();
-    let folder = or_in_home(&app, pictures, "Pictures")?;
-    let (mut file, path) = create(&folder.join("boxcam"), "jpg")?;
+    let (mut file, _) = create(&photos(&app)?, "jpg")?;
     file.write_all(bytes).map_err(readable)?;
-    last.set(path);
     Ok(())
 }
 
@@ -61,11 +34,10 @@ pub async fn start_recording(
     recording: State<'_, Recording>,
     extension: String,
 ) -> Result<()> {
-    if !["webm", "mp4"].contains(&extension.as_str()) {
+    if !VIDEOS.contains(&extension.as_str()) {
         return Err(format!("Cannot record .{extension} files"));
     }
-    let folder = or_in_home(&app, app.path().video_dir(), "Videos")?;
-    let new = create(&folder.join("boxcam"), &extension)?;
+    let new = create(&recordings(&app)?, &extension)?;
     *recording.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(new);
     Ok(())
 }
@@ -79,10 +51,7 @@ pub async fn write_recording(request: Request<'_>, recording: State<'_, Recordin
 }
 
 #[tauri::command]
-pub async fn finish_recording(
-    recording: State<'_, Recording>,
-    last: State<'_, LastCapture>,
-) -> Result<()> {
+pub async fn finish_recording(recording: State<'_, Recording>) -> Result<()> {
     let mut recording = recording.0.lock().unwrap_or_else(PoisonError::into_inner);
     let (file, path) = recording.take().ok_or("No recording was started")?;
     // Without the right codecs, some Linux webviews only write a header.
@@ -91,8 +60,85 @@ pub async fn finish_recording(
         std::fs::remove_file(&path).map_err(readable)?;
         return Err("this system's webview has no working video encoder".into());
     }
-    last.set(path);
     Ok(())
+}
+
+/// All photos and recordings, the newest first.
+#[tauri::command]
+pub async fn list_captures(app: AppHandle) -> Result<Vec<Capture>> {
+    let mut captures = Vec::new();
+    for (folder, is_video) in [(photos(&app)?, false), (recordings(&app)?, true)] {
+        // Without the folder, nothing was saved yet.
+        let Ok(files) = std::fs::read_dir(folder) else {
+            continue;
+        };
+        captures.extend(files.flatten().filter_map(|file| describe(&file, is_video)));
+    }
+    captures.sort_by_key(|capture| std::cmp::Reverse(capture.made));
+    Ok(captures)
+}
+
+fn describe(file: &DirEntry, is_video: bool) -> Option<Capture> {
+    let path = file.path();
+    let kinds: &[&str] = if is_video { &VIDEOS } else { &["jpg"] };
+    let extension = path.extension()?.to_str()?;
+    let about = file.metadata().ok()?;
+    if !about.is_file() || !kinds.contains(&extension) {
+        return None;
+    }
+    let made = about.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some(Capture {
+        name: path.file_stem()?.to_str()?.into(),
+        path: path.to_str()?.into(),
+        is_video,
+        made: made.as_millis() as i64,
+        bytes: about.len(),
+    })
+}
+
+#[tauri::command]
+pub async fn delete_capture(app: AppHandle, path: PathBuf) -> Result<()> {
+    std::fs::remove_file(ours(&app, &path)?).map_err(readable)
+}
+
+/// Opens it in the app that the system uses for such files.
+#[tauri::command]
+pub async fn open_capture(app: AppHandle, path: PathBuf) -> Result<()> {
+    let path = ours(&app, &path)?;
+    app.opener()
+        .open_path(path.display().to_string(), None::<&str>)
+        .map_err(|_| format!("No app opened it. The file is {}", path.display()))
+}
+
+/// Shows it in the file manager.
+#[tauri::command]
+pub async fn reveal_capture(app: AppHandle, path: PathBuf) -> Result<()> {
+    let path = ours(&app, &path)?;
+    app.opener()
+        .reveal_item_in_dir(&path)
+        .map_err(|_| format!("The folder didn't open. The file is {}", path.display()))
+}
+
+/// The interface may only touch files that boxcam saved.
+fn ours(app: &AppHandle, path: &Path) -> Result<PathBuf> {
+    let path = path.canonicalize().map_err(readable)?;
+    let is_ours = [photos(app)?, recordings(app)?]
+        .iter()
+        .filter_map(|folder| folder.canonicalize().ok())
+        .any(|folder| path.parent() == Some(&folder));
+    if is_ours && path.is_file() {
+        Ok(path)
+    } else {
+        Err("This file isn't from boxcam".into())
+    }
+}
+
+pub fn photos(app: &AppHandle) -> Result<PathBuf> {
+    Ok(or_in_home(app, app.path().picture_dir(), "Pictures")?.join("boxcam"))
+}
+
+pub fn recordings(app: &AppHandle) -> Result<PathBuf> {
+    Ok(or_in_home(app, app.path().video_dir(), "Videos")?.join("boxcam"))
 }
 
 fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {

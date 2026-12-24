@@ -1,6 +1,6 @@
 //! Typed wrappers around Tauri's `invoke()`.
 
-use boxcam_core::messages::{ModelStatus, Network, Report, headers};
+use boxcam_core::messages::{Capture, ModelStatus, Network, Report, headers};
 use js_sys::{Object, Reflect, Uint8Array};
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -15,6 +15,10 @@ extern "C" {
         arguments: JsValue,
         options: JsValue,
     ) -> Result<JsValue, JsValue>;
+
+    /// Turns a path into an address that the interface can show.
+    #[wasm_bindgen(js_namespace = ["window", "__TAURI__", "core"], js_name = convertFileSrc)]
+    pub fn address_of(path: &str) -> String;
 }
 
 /// A readable text for anything that JavaScript can throw.
@@ -95,7 +99,27 @@ pub async fn set_fullscreen(on: bool) -> Result<(), String> {
     .await
 }
 
-/// Opens the folder with the newest photo or recording.
-pub async fn show_last_capture() -> Result<(), String> {
-    call("show_last_capture", object(&[]), JsValue::UNDEFINED).await
+pub async fn list_captures() -> Result<Vec<Capture>, String> {
+    call("list_captures", object(&[]), JsValue::UNDEFINED).await
+}
+
+async fn with_capture(command: &str, path: &str) -> Result<(), String> {
+    call(
+        command,
+        object(&[("path", path.into())]),
+        JsValue::UNDEFINED,
+    )
+    .await
+}
+
+pub async fn delete_capture(path: &str) -> Result<(), String> {
+    with_capture("delete_capture", path).await
+}
+
+pub async fn open_capture(path: &str) -> Result<(), String> {
+    with_capture("open_capture", path).await
+}
+
+pub async fn reveal_capture(path: &str) -> Result<(), String> {
+    with_capture("reveal_capture", path).await
 }
