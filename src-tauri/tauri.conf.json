@@ -15,11 +15,13 @@
       {
         "label": "main",
         "title": "boxcam",
+        "theme": "Dark",
         "width": 1280,
         "height": 800,
-        "minWidth": 900,
+        "minWidth": 960,
         "minHeight": 600,
-        "backgroundColor": "#111113"
+        "backgroundColor": "#141312",
+        "dragDropEnabled": false
       }
     ],
     "security": {

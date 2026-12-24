@@ -45,15 +45,14 @@ pub async fn save_photo(
     app: AppHandle,
     request: Request<'_>,
     last: State<'_, LastCapture>,
-) -> Result<String> {
+) -> Result<()> {
     let bytes = body(&request)?;
     let pictures = app.path().picture_dir();
     let folder = or_in_home(&app, pictures, "Pictures")?;
     let (mut file, path) = create(&folder.join("boxcam"), "jpg")?;
     file.write_all(bytes).map_err(readable)?;
-    let saved = path.display().to_string();
     last.set(path);
-    Ok(saved)
+    Ok(())
 }
 
 #[tauri::command]
@@ -79,12 +78,11 @@ pub async fn write_recording(request: Request<'_>, recording: State<'_, Recordin
     file.write_all(bytes).map_err(readable)
 }
 
-/// Returns where the recording is.
 #[tauri::command]
 pub async fn finish_recording(
     recording: State<'_, Recording>,
     last: State<'_, LastCapture>,
-) -> Result<String> {
+) -> Result<()> {
     let mut recording = recording.0.lock().unwrap_or_else(PoisonError::into_inner);
     let (file, path) = recording.take().ok_or("No recording was started")?;
     // Without the right codecs, some Linux webviews only write a header.
@@ -93,9 +91,8 @@ pub async fn finish_recording(
         std::fs::remove_file(&path).map_err(readable)?;
         return Err("this system's webview has no working video encoder".into());
     }
-    let saved = path.display().to_string();
     last.set(path);
-    Ok(saved)
+    Ok(())
 }
 
 fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8]> {

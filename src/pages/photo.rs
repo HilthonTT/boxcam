@@ -3,13 +3,15 @@ use leptos::prelude::*;
 use leptos::task::spawn_local;
 use web_sys::{DragEvent, File, Url};
 
+use crate::app::Shared;
+use crate::components::deck::{Deck, LastCapture};
 use crate::components::icons::Icon;
-use crate::components::panel::Panel;
 use crate::components::toasts::toasts;
-use crate::components::ui::{BUTTON, BUTTON_PRIMARY, Spinner, Toggle};
+use crate::components::ui::{BUTTON, BUTTON_PRIMARY, Spinner, Viewfinder};
 use crate::ipc;
 use crate::media::frame::Grabber;
-use crate::media::overlay::{self, Found};
+use crate::media::overlay::{self, Scene};
+use crate::media::tracks::Tracks;
 use crate::media::{Picture, recorder};
 use crate::settings::{Values, settings};
 
@@ -21,6 +23,7 @@ const INPUT_SIZE: u32 = 640;
 pub fn PhotoPage() -> impl IntoView {
     let toasts = toasts();
     let settings = settings();
+    let capture = Shared::get().capture;
     let look = move || Values {
         input_size: INPUT_SIZE,
         mirrored: false,
@@ -30,7 +33,8 @@ pub fn PhotoPage() -> impl IntoView {
     let url = RwSignal::new(None::<String>);
     let loaded = RwSignal::new(false);
     let busy = RwSignal::new(false);
-    let found = RwSignal::new(Found::default());
+    let found = RwSignal::new(Tracks::default());
+    let only = RwSignal::new(None::<usize>);
     let dragging = RwSignal::new(false);
     let image = NodeRef::<Img>::new();
     let canvas = NodeRef::<Canvas>::new();
@@ -47,7 +51,8 @@ pub fn PhotoPage() -> impl IntoView {
         Ok(new) => {
             release();
             loaded.set(false);
-            found.set(Found::default());
+            found.set(Tracks::default());
+            only.set(None);
             url.set(Some(new));
         }
         Err(error) => toasts.error(ipc::describe(error)),
@@ -83,9 +88,13 @@ pub fn PhotoPage() -> impl IntoView {
     on_cleanup(move || resized.remove());
     Effect::new(move |_| {
         width.track();
-        let (found, look) = (found.get(), look());
+        let scene = Scene {
+            tracks: found.with(|found| found.all().to_vec()),
+            only: only.get(),
+            look: look(),
+        };
         if let (Some(canvas), Some(image)) = (canvas.get(), image.get())
-            && let Err(error) = overlay::draw(&canvas, &Picture::Photo(image), &found, look)
+            && let Err(error) = overlay::draw(&canvas, &Picture::Photo(image), &scene)
         {
             toasts.error(ipc::describe(error));
         }
@@ -95,10 +104,14 @@ pub fn PhotoPage() -> impl IntoView {
         let Some(image) = image.get_untracked() else {
             return;
         };
-        let (found, look) = (found.get_untracked(), untrack(look));
+        let scene = Scene {
+            tracks: found.with_untracked(|found| found.all().to_vec()),
+            only: only.get_untracked(),
+            look: untrack(look),
+        };
         spawn_local(async move {
-            match recorder::save_photo(&Picture::Photo(image), &found, look).await {
-                Ok(path) => toasts.info(format!("Saved {path}")),
+            match recorder::save_photo(&Picture::Photo(image), &scene).await {
+                Ok(new) => capture.set(Some(new)),
                 Err(error) => toasts.error(error),
             }
         });
@@ -109,9 +122,19 @@ pub fn PhotoPage() -> impl IntoView {
         }
     };
 
+    let nothing = Signal::derive(move || {
+        if !loaded.get() {
+            "No photo yet"
+        } else if busy.get() {
+            "Looking…"
+        } else {
+            "Nothing recognised"
+        }
+    });
+
     view! {
         <div
-            class="flex h-full"
+            class="flex h-full flex-col"
             on:dragover=move |event: DragEvent| {
                 event.prevent_default();
                 dragging.set(true);
@@ -140,77 +163,65 @@ pub fn PhotoPage() -> impl IntoView {
                     input.set_value("");
                 }
             />
-            <div class="min-w-0 flex-1 p-4">
-                <div class=move || if dragging.get() {
-                    "relative h-full overflow-hidden rounded-card bg-surface ring-2 ring-accent"
-                } else if url.get().is_some() {
-                    "relative h-full overflow-hidden rounded-card bg-black"
-                } else {
-                    "relative h-full overflow-hidden rounded-card bg-surface"
-                }>
-                    {move || match url.get() {
-                        None => view! {
-                            <div class="animate-fade-in flex h-full flex-col items-center justify-center p-8 text-center">
-                                <div class="mb-5 grid h-16 w-16 place-items-center rounded-2xl bg-accent-bg text-accent-fg">
-                                    <Icon name="photo" class="h-8 w-8"/>
-                                </div>
-                                <h1 class="text-2xl font-semibold tracking-tight">"What's in your photo?"</h1>
-                                <p class="mt-2 text-sm text-muted">"Drop a photo here, or choose one."</p>
-                                <button class=format!("{BUTTON_PRIMARY} mt-6") on:click=choose>
-                                    <Icon name="open" class="h-4 w-4"/>
-                                    "Choose photo"
-                                </button>
-                            </div>
-                        }.into_any(),
-                        Some(url) => view! {
-                            <img
-                                node_ref=image
-                                src=url
-                                alt="Your photo"
-                                class="absolute inset-0 h-full w-full object-contain"
-                                draggable="false"
-                                on:load=move |_| loaded.set(true)
-                                on:error=move |_| toasts.error("This file isn't a photo that boxcam can open.")
-                            />
-                            <canvas node_ref=canvas class="pointer-events-none absolute inset-0 h-full w-full object-contain"></canvas>
-                        }.into_any(),
-                    }}
-                    <Show when=move || busy.get()>
-                        <div class="absolute top-4 left-4 rounded-full bg-black/60 p-2 backdrop-blur-md"><Spinner class="h-5 w-5"/></div>
-                    </Show>
-                </div>
+            <div class="relative min-h-0 flex-1">
+                {move || match url.get() {
+                    None => view! {
+                        <Viewfinder closing=dragging>
+                            <h1 class="wide text-4xl font-bold tracking-tight">"What's in your photo?"</h1>
+                            <p class="mt-3 text-soft">"Drop it here, or choose one."</p>
+                            <button class=format!("{BUTTON_PRIMARY} mt-7") on:click=choose>
+                                <Icon name="open" class="h-4 w-4"/>
+                                "Choose photo"
+                            </button>
+                        </Viewfinder>
+                    }.into_any(),
+                    Some(url) => view! {
+                        <img
+                            node_ref=image
+                            src=url
+                            alt="Your photo"
+                            class="absolute inset-0 h-full w-full object-contain"
+                            draggable="false"
+                            on:load=move |_| loaded.set(true)
+                            on:error=move |_| toasts.error("This file isn't a photo that boxcam can open.")
+                        />
+                        <canvas node_ref=canvas class="pointer-events-none absolute inset-0 h-full w-full object-contain"></canvas>
+                    }.into_any(),
+                }}
+                <Show when=move || dragging.get() && url.get().is_some()>
+                    <div class="pointer-events-none absolute inset-0 border-4 border-focus"></div>
+                </Show>
             </div>
-            <Panel found>
-                <Toggle
-                    label="Show certainty"
-                    value=Signal::derive(move || settings.get().show_confidence)
-                    on_change=Callback::new(move |on| settings.update(|s| s.show_confidence = on))
-                />
-                <div class="flex gap-2">
-                    <button class=format!("{BUTTON} flex-1") on:click=choose>
+            <Deck groups=Signal::derive(move || found.with(Tracks::groups)) only nothing>
+                <Show when=move || url.get().is_some()>
+                    <button class=BUTTON on:click=choose>
                         <Icon name="open" class="h-4 w-4"/>
                         "Open"
                     </button>
-                    <button class=format!("{BUTTON} flex-1") disabled=move || !loaded.get() on:click=save>
-                        <Icon name="save" class="h-4 w-4"/>
+                    <button class=BUTTON_PRIMARY disabled=move || !loaded.get() || busy.get() on:click=save>
+                        {move || if busy.get() {
+                            view! { <Spinner class="h-4 w-4"/> }.into_any()
+                        } else {
+                            view! { <Icon name="save" class="h-4 w-4"/> }.into_any()
+                        }}
                         "Save"
                     </button>
-                </div>
-            </Panel>
+                    <LastCapture/>
+                </Show>
+            </Deck>
         </div>
     }
 }
 
-async fn detect(picture: Picture, look: Values) -> Result<Found, String> {
+async fn detect(picture: Picture, look: Values) -> Result<Tracks, String> {
     let grabber = Grabber::new().map_err(ipc::describe)?;
     let frame = grabber
         .grab(&picture, look.input_size)
         .map_err(ipc::describe)?
         .ok_or("The photo is still loading")?;
     let report = ipc::detect(&frame, look).await?;
-    Ok(Found {
-        width: frame.width as f32,
-        height: frame.height as f32,
-        detections: report.detections,
-    })
+    let mut tracks = Tracks::default();
+    tracks.update(&report.detections, frame.width as f32, frame.height as f32);
+    tracks.settle();
+    Ok(tracks)
 }

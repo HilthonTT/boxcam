@@ -99,5 +99,5 @@ The Rust tests build the desktop app, which needs a `dist` folder: run `trunk bu
 Copyright (c) 2026 Hilthon. Licensed under the GNU Affero General Public
 License, version 3 only (AGPL-3.0-only); see [LICENSE](LICENSE).
 
-The [Inter](https://rsms.me/inter/) font is licensed under the
-[SIL Open Font License](public/fonts/LICENSE-Inter.txt).
+The [Archivo](https://github.com/Omnibus-Type/Archivo) font is licensed under the
+[SIL Open Font License](public/fonts/LICENSE-Archivo.txt).

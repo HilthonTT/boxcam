@@ -17,7 +17,7 @@ fn main() {
         .manage(model::LoadedModel::default())
         .manage(commands::captures::Recording::default())
         .manage(commands::captures::LastCapture::default())
-        // The interface only asks for the camera after a click on "Open camera",
+        // The interface only asks for the camera once "Open camera" was clicked,
         // so a second question from the webview would add nothing.
         .on_permission_request(|_, kind| match kind {
             PermissionKind::Camera => PermissionResponse::Allow,

@@ -2,66 +2,59 @@ use std::time::Duration;
 
 use leptos::prelude::*;
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Kind {
-    Info,
-    Error,
+const SHOWN_FOR: Duration = Duration::from_secs(6);
+
+/// Messages about what went wrong, each with its own number.
+#[derive(Clone, Copy)]
+pub struct Toasts {
+    list: RwSignal<Vec<(u64, String)>>,
+    last: StoredValue<u64>,
 }
 
-#[derive(Clone, Copy)]
-pub struct Toasts(RwSignal<Vec<(u64, String, Kind)>>, StoredValue<u64>);
-
 impl Toasts {
-    pub fn provide() -> Self {
-        let t = Self(RwSignal::new(vec![]), StoredValue::new(0));
-        provide_context(t);
-        t
+    pub fn provide() {
+        provide_context(Self {
+            list: RwSignal::new(Vec::new()),
+            last: StoredValue::new(0),
+        });
     }
 
-    pub fn push(&self, msg: impl Into<String>, kind: Kind) {
-        let id = self.1.get_value() + 1;
-        self.1.set_value(id);
-        let list = self.0;
-        list.update(|v| {
-            v.push((id, msg.into(), kind));
-            if v.len() > 4 {
-                v.remove(0);
+    pub fn error(&self, message: impl Into<String>) {
+        self.last.update_value(|last| *last += 1);
+        let id = self.last.get_value();
+        let toasts = *self;
+        self.list.update(|list| {
+            list.push((id, message.into()));
+            if list.len() > 3 {
+                list.remove(0);
             }
         });
-        let ms = if kind == Kind::Error { 6000 } else { 3500 };
-        set_timeout(
-            move || list.update(|v| v.retain(|t| t.0 != id)),
-            Duration::from_millis(ms),
-        );
+        set_timeout(move || toasts.dismiss(id), SHOWN_FOR);
     }
 
-    pub fn info(&self, msg: impl Into<String>) {
-        self.push(msg, Kind::Info)
-    }
-
-    pub fn error(&self, msg: impl Into<String>) {
-        self.push(msg, Kind::Error)
+    fn dismiss(&self, id: u64) {
+        self.list.update(|list| list.retain(|toast| toast.0 != id));
     }
 }
 
 pub fn toasts() -> Toasts {
-    expect_context::<Toasts>()
+    expect_context()
 }
 
 #[component]
 pub fn ToastHost() -> impl IntoView {
-    let t = toasts();
+    let toasts = toasts();
     view! {
-        <div class="pointer-events-none fixed right-5 bottom-5 z-[100] flex w-96 max-w-[calc(100vw-2.5rem)] flex-col gap-2" role="status" aria-live="polite">
-            <For each=move || t.0.get() key=|x| x.0 let:item>
-                <div class=move || {
-                    let base = "animate-fade-in pointer-events-auto rounded-xl px-4 py-3 text-sm wrap-anywhere shadow-2xl backdrop-blur-md";
-                    if item.2 == Kind::Error {
-                        format!("{base} bg-[#2a1517]/95 text-[#ffd1d3] ring-1 ring-danger/60")
-                    } else {
-                        format!("{base} bg-raised/95 text-text ring-1 ring-white/5")
-                    }
-                } title="Dismiss" on:click=move |_| t.0.update(|list| list.retain(|x| x.0 != item.0))>{item.1.clone()}</div>
+        <div
+            class="pointer-events-none fixed top-5 left-1/2 z-50 flex w-[28rem] max-w-[calc(100vw-2.5rem)] -translate-x-1/2 flex-col gap-2"
+            role="alert"
+        >
+            <For each=move || toasts.list.get() key=|toast| toast.0 let:toast>
+                <button
+                    class="rise pointer-events-auto rounded-control border-l-4 border-record bg-raised px-4 py-3 text-left text-sm wrap-anywhere"
+                    title="Dismiss"
+                    on:click=move |_| toasts.dismiss(toast.0)
+                >{toast.1.clone()}</button>
             </For>
         </div>
     }

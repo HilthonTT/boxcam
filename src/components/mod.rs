@@ -1,5 +1,6 @@
+pub mod deck;
 pub mod icons;
-pub mod panel;
-pub mod rail;
+pub mod readout;
+pub mod sheet;
 pub mod toasts;
 pub mod ui;

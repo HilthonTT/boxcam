@@ -66,8 +66,7 @@ pub async fn detect(frame: &Frame, settings: Values) -> Result<Report, String> {
     call("detect", pixels.into(), object(&[("headers", headers)])).await
 }
 
-/// Returns where the photo is.
-pub async fn save_photo(jpeg: Uint8Array) -> Result<String, String> {
+pub async fn save_photo(jpeg: Uint8Array) -> Result<(), String> {
     call("save_photo", jpeg.into(), JsValue::UNDEFINED).await
 }
 
@@ -80,8 +79,7 @@ pub async fn write_recording(piece: Uint8Array) -> Result<(), String> {
     call("write_recording", piece.into(), JsValue::UNDEFINED).await
 }
 
-/// Returns where the recording is.
-pub async fn finish_recording() -> Result<String, String> {
+pub async fn finish_recording() -> Result<(), String> {
     call("finish_recording", object(&[]), JsValue::UNDEFINED).await
 }
 
@@ -93,4 +91,9 @@ pub async fn set_fullscreen(on: bool) -> Result<(), String> {
         JsValue::UNDEFINED,
     )
     .await
+}
+
+/// Opens the folder with the newest photo or recording.
+pub async fn show_last_capture() -> Result<(), String> {
+    call("show_last_capture", object(&[]), JsValue::UNDEFINED).await
 }

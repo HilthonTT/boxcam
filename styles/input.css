@@ -1,38 +1,12 @@
 @import "tailwindcss";
 @source "../src";
 
-/* The colours are those of yomimi: Radix slate, with indigo as the accent. */
-:root {
-  --gray-1: #111113;
-  --gray-2: #18191b;
-  --gray-3: #212225;
-  --gray-4: #272a2d;
-  --gray-5: #2e3135;
-  --gray-6: #363a3f;
-  --gray-7: #43484e;
-  --gray-8: #5a6169;
-  --gray-9: #696e77;
-  --gray-10: #777b84;
-  --gray-11: #b0b4ba;
-  --gray-12: #edeef0;
-
-  --accent-9: #3e63dd;
-  --accent-10: #5472e4;
-  --accent-11: #9eb1ff;
-  --accent-a3: rgb(62 99 221 / 0.2);
-
-  --danger: #e5484d;
-  --success: #30a46c;
-
-  color-scheme: dark;
-}
-
 @font-face {
-  font-family: "Inter";
-  font-style: normal;
+  font-family: "Archivo";
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  font-stretch: 62% 125%;
+  src: url("/fonts/archivo-latin-wdth-normal.woff2") format("woff2-variations");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
@@ -40,11 +14,11 @@
 }
 
 @font-face {
-  font-family: "Inter";
-  font-style: normal;
+  font-family: "Archivo";
   font-display: swap;
   font-weight: 100 900;
-  src: url("/fonts/inter-latin-ext-wght-normal.woff2")
+  font-stretch: 62% 125%;
+  src: url("/fonts/archivo-latin-ext-wdth-normal.woff2")
     format("woff2-variations");
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
@@ -52,37 +26,32 @@
     U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
+/* A camera body: warm graphite, with the yellow of a focus square. */
 @theme {
-  --color-bg: var(--gray-1);
-  --color-surface: var(--gray-2);
-  --color-raised: var(--gray-3);
-  --color-hover: var(--gray-4);
-  --color-active: var(--gray-5);
-  --color-border: var(--gray-6);
-  --color-faint: var(--gray-9);
-  --color-muted: var(--gray-11);
-  --color-text: var(--gray-12);
-  --color-accent: var(--accent-9);
-  --color-accent-hi: var(--accent-10);
-  --color-accent-fg: var(--accent-11);
-  --color-accent-bg: var(--accent-a3);
-  --color-danger: var(--danger);
-  --color-success: var(--success);
+  --color-body: #141312;
+  --color-raised: #211f1d;
+  --color-pressed: #2e2b28;
+  --color-line: #3a3733;
+  --color-ink: #f3f1e9;
+  --color-soft: #b3aea3;
+  --color-faint: #8b867b;
+  --color-focus: #ffd23f;
+  --color-focus-hi: #ffdf75;
+  --color-on-focus: #1f1900;
+  --color-record: #ff4b3e;
 
-  --radius-card: 14px;
-  --radius-pill: 999px;
-  --font-sans: "Inter", system-ui, sans-serif;
-  --font-mono: "Space Mono", ui-monospace, monospace;
-
-  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --radius-control: 10px;
+  --font-sans: "Archivo", system-ui, sans-serif;
+  --ease-settle: cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
 html,
 body {
-  background: var(--color-bg);
-  color: var(--color-text);
   height: 100%;
   overflow: hidden;
+  background: var(--color-body);
+  color: var(--color-ink);
+  color-scheme: dark;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -94,31 +63,56 @@ body {
     cursor: default;
   }
   ::selection {
-    background: var(--accent-a3);
+    background: var(--color-focus);
+    color: var(--color-on-focus);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 3px;
   }
 }
 
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: var(--gray-6);
-  border-radius: 999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--gray-7);
+.wide {
+  font-stretch: 116%;
 }
 
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+/* The corners of a viewfinder. They close in when `data-closing` is set. */
+.viewfinder > i {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 0 solid var(--color-line);
+  transition:
+    transform 450ms var(--ease-settle),
+    border-color 200ms;
 }
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
+.viewfinder > i:nth-child(1) {
+  top: 0;
+  left: 0;
+  border-width: 3px 0 0 3px;
+  --in: 28px, 28px;
+}
+.viewfinder > i:nth-child(2) {
+  top: 0;
+  right: 0;
+  border-width: 3px 3px 0 0;
+  --in: -28px, 28px;
+}
+.viewfinder > i:nth-child(3) {
+  right: 0;
+  bottom: 0;
+  border-width: 0 3px 3px 0;
+  --in: -28px, -28px;
+}
+.viewfinder > i:nth-child(4) {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 3px 3px;
+  --in: 28px, -28px;
+}
+.viewfinder[data-closing="true"] > i {
+  transform: translate(var(--in));
+  border-color: var(--color-focus);
 }
 
 /* `--fill` is how far the slider is, set by the Slider component. */
@@ -126,63 +120,53 @@ input[type="range"].slider {
   -webkit-appearance: none;
   appearance: none;
   background: transparent;
-  height: 20px;
+  height: 24px;
   width: 100%;
   cursor: pointer;
 }
 input[type="range"].slider::-webkit-slider-runnable-track {
-  height: 4px;
-  border-radius: 999px;
+  height: 3px;
   background: linear-gradient(
     to right,
-    var(--accent-9) var(--fill),
-    var(--gray-6) var(--fill)
+    var(--color-focus) var(--fill),
+    var(--color-line) var(--fill)
   );
 }
 input[type="range"].slider::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
-  border-radius: 999px;
-  background: white;
-  transition: transform 150ms var(--ease-out-soft);
-}
-input[type="range"].slider:hover::-webkit-slider-thumb {
-  transform: scale(1.15);
+  width: 8px;
+  height: 20px;
+  margin-top: -8.5px;
+  border-radius: 3px;
+  background: var(--color-ink);
 }
 
-:focus-visible {
-  outline: 2px solid var(--accent-11);
-  outline-offset: 2px;
+@keyframes flash {
+  from {
+    opacity: 0.7;
+  }
+}
+.flash {
+  opacity: 0;
+  animation: flash 260ms ease-out;
 }
 
-@keyframes fade-in {
+@keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
+    transform: translateY(6px);
   }
 }
-.animate-fade-in {
-  animation: fade-in 200ms var(--ease-out-soft);
-}
-
-@keyframes pulse-dot {
-  50% {
-    opacity: 0.35;
-  }
-}
-.animate-pulse-dot {
-  animation: pulse-dot 1.6s ease-in-out infinite;
+.rise {
+  animation: rise 220ms var(--ease-settle);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-in,
-  .animate-pulse-dot {
+  .viewfinder > i {
+    transition: none;
+  }
+  .flash,
+  .rise {
     animation: none;
   }
 }
