@@ -1,6 +1,4 @@
-<p align="center"><img src="public/mark.svg" alt="" width="96"></p>
-
-<h1 align="center">boxcam</h1>
+<p align="center"><img src="assets/brand/banner.webp" alt="The boxcam logo, next to the app drawing labelled boxes around people and a bus" width="820"></p>
 
 <p align="center">Sees what your camera sees, and tells you what it is.</p>
 
@@ -14,7 +12,8 @@ footage never leaves your computer.
 
 ## Features
 
-- **Live camera:** a labelled box around everything it recognises, and a list of what is in view.
+- **Live camera:** a labelled box around everything it recognises, and below it what is in view, like
+  "2 people, 1 bus". Click on one of them to see only that.
 - **Photos and recordings:** saved with the boxes in them, in `boxcam` inside your pictures and
   videos folders.
 - **Photo page:** open or drop a photo to see what is in it.
@@ -77,7 +76,7 @@ cargo run --release -p boxcam-cli -- images/bus.jpg
 | Path | |
 | --- | --- |
 | `src/` | The interface (Leptos, compiled to WebAssembly) |
-| `src/media/` | Camera, frames for the network, drawing boxes, recording |
+| `src/media/` | Camera, frames for the network, following and drawing boxes, recording |
 | `src-tauri/` | The desktop app: loads the model, detects, saves files |
 | `crates/core` | Types and labels that everything shares |
 | `crates/vision` | The detector: ONNX reader, neural network, YOLOv8 |
