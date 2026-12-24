@@ -1,3 +1,63 @@
+[package]
+name = "boxcam-ui"
+description = "The interface of boxcam, which runs inside the desktop app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+boxcam-core = { workspace = true }
+console_error_panic_hook = "0.1"
+futures = "0.3"
+js-sys = "0.3"
+leptos = { version = "0.8", features = ["csr"] }
+serde = { workspace = true }
+serde-wasm-bindgen = "0.6"
+serde_json = "1"
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+
+[dependencies.web-sys]
+version = "0.3"
+features = [
+  "Blob",
+  "BlobEvent",
+  "CanvasRenderingContext2d",
+  "CssStyleDeclaration",
+  "DataTransfer",
+  "Document",
+  "DomException",
+  "DragEvent",
+  "Element",
+  "File",
+  "FileList",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "HtmlImageElement",
+  "HtmlInputElement",
+  "HtmlMediaElement",
+  "HtmlSelectElement",
+  "HtmlVideoElement",
+  "ImageData",
+  "KeyboardEvent",
+  "MediaDeviceInfo",
+  "MediaDeviceKind",
+  "MediaDevices",
+  "MediaRecorder",
+  "MediaRecorderOptions",
+  "MediaStream",
+  "MediaStreamConstraints",
+  "MediaStreamTrack",
+  "MediaTrackConstraints",
+  "Navigator",
+  "RecordingState",
+  "Storage",
+  "TextMetrics",
+  "Url",
+  "Window",
+]
+
 [workspace]
 members = ["src-tauri", "crates/*"]
 resolver = "3"
@@ -18,6 +78,16 @@ serde = { version = "1", features = ["derive"] }
 lto = "thin"
 codegen-units = 4
 strip = true
+
+# The interface is downloaded and compiled by the webview at every start, so it
+# is built for size. `strip` stays off because it would remove a section that
+# wasm-bindgen needs.
+[profile.ui-release]
+inherits = "release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+strip = false
 
 # The network is far too slow without optimisation, even while developing.
 [profile.dev.package.boxcam-vision]
