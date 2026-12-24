@@ -5,6 +5,13 @@ use boxcam_core::{Detection, Rect};
 
 /// Boxes of the same kind that overlap at least this much are the same object.
 const SAME_OBJECT: f32 = 0.2;
+/// Two boxes that overlap this much are the same object, whatever the network
+/// calls it.
+const SURELY_SAME: f32 = 0.75;
+/// How often in a row an object must look like another kind before it is one.
+const CONVINCED: u32 = 3;
+/// An object that is already there may be this much less certain than a new one.
+pub const BENEFIT_OF_DOUBT: f32 = 0.55;
 /// How often in a row an object can be missed before its box goes away.
 const PATIENCE: u32 = 2;
 /// Roughly how long a box takes to reach its place, in milliseconds.
@@ -22,6 +29,29 @@ pub struct Track {
     /// Where the object was last seen.
     target: Rect,
     missed: u32,
+    /// Another kind that it looked like lately, and how often in a row.
+    doubt: Option<(usize, u32)>,
+}
+
+impl Track {
+    fn seen(&mut self, area: Rect) {
+        self.target = area;
+        self.missed = 0;
+    }
+
+    /// Only believes that it is another kind after a few times in a row.
+    fn looks_like(&mut self, detection: &Detection) {
+        let times = match self.doubt {
+            Some((class, times)) if class == detection.class => times + 1,
+            _ => 1,
+        };
+        self.doubt = Some((detection.class, times));
+        if times >= CONVINCED {
+            self.class = detection.class;
+            self.confidence = detection.confidence;
+            self.doubt = None;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -32,6 +62,8 @@ pub struct Tracks(Vec<Track>);
 pub struct Group {
     pub class: usize,
     pub count: usize,
+    /// Of the most certain one.
+    pub confidence: f32,
 }
 
 impl Tracks {
@@ -39,9 +71,18 @@ impl Tracks {
         &self.0
     }
 
-    /// Takes in what was found in a frame of this size.
-    pub fn update(&mut self, detections: &[Detection], width: f32, height: f32) {
+    /// Takes in what was found in a frame of this size. New objects have to be
+    /// at least `min_confidence` certain; the ones that are already there may be
+    /// less, which keeps them from coming and going.
+    pub fn update(
+        &mut self,
+        detections: &[Detection],
+        width: f32,
+        height: f32,
+        min_confidence: f32,
+    ) {
         let mut waiting: Vec<usize> = (0..self.0.len()).collect();
+        let mut unknown = Vec::new();
         for detection in detections {
             let area = Rect {
                 left: detection.area.left / width,
@@ -49,19 +90,29 @@ impl Tracks {
                 right: detection.area.right / width,
                 bottom: detection.area.bottom / height,
             };
-            let best = waiting
-                .iter()
-                .enumerate()
-                .filter(|(_, track)| self.0[**track].class == detection.class)
-                .map(|(i, track)| (i, self.0[*track].target.overlap(&area)))
-                .max_by(|a, b| a.1.total_cmp(&b.1))
-                .filter(|(_, overlap)| *overlap >= SAME_OBJECT);
-            if let Some((i, _)) = best {
+            let same = self.closest(&waiting, area, SAME_OBJECT, Some(detection.class));
+            let Some(i) = same else {
+                unknown.push((detection, area));
+                continue;
+            };
+            let track = &mut self.0[waiting.swap_remove(i)];
+            track.seen(area);
+            track.confidence = detection.confidence;
+            track.doubt = None;
+        }
+        for (detection, area) in unknown {
+            // The same object, but it looks like something else now.
+            if let Some(i) = self.closest(&waiting, area, SURELY_SAME, None) {
                 let track = &mut self.0[waiting.swap_remove(i)];
-                track.target = area;
-                track.confidence = detection.confidence;
-                track.missed = 0;
-            } else {
+                track.seen(area);
+                track.looks_like(detection);
+                continue;
+            }
+            let everything: Vec<usize> = (0..self.0.len()).collect();
+            let is_double = self
+                .closest(&everything, area, SURELY_SAME, None)
+                .is_some_and(|i| self.0[i].missed == 0);
+            if !is_double && detection.confidence >= min_confidence {
                 self.0.push(Track {
                     class: detection.class,
                     confidence: detection.confidence,
@@ -69,12 +120,31 @@ impl Tracks {
                     strength: 0.0,
                     target: area,
                     missed: 0,
+                    doubt: None,
                 });
             }
         }
         for track in waiting {
             self.0[track].missed += 1;
         }
+    }
+
+    /// Which of these tracks overlaps the area the most, and at least this much.
+    fn closest(
+        &self,
+        tracks: &[usize],
+        area: Rect,
+        least: f32,
+        class: Option<usize>,
+    ) -> Option<usize> {
+        tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, track)| class.is_none_or(|class| self.0[**track].class == class))
+            .map(|(i, track)| (i, self.0[*track].target.overlap(&area)))
+            .filter(|(_, overlap)| *overlap >= least)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(i, _)| i)
     }
 
     /// Moves the boxes along. Returns whether anything looks different.
@@ -116,10 +186,14 @@ impl Tracks {
         let mut groups: Vec<Group> = Vec::new();
         for track in self.0.iter().filter(|track| track.missed < PATIENCE) {
             match groups.iter_mut().find(|group| group.class == track.class) {
-                Some(group) => group.count += 1,
+                Some(group) => {
+                    group.count += 1;
+                    group.confidence = group.confidence.max(track.confidence);
+                }
                 None => groups.push(Group {
                     class: track.class,
                     count: 1,
+                    confidence: track.confidence,
                 }),
             }
         }
@@ -148,9 +222,9 @@ mod tests {
     #[test]
     fn boxes_glide_to_where_the_object_went() {
         let mut tracks = Tracks::default();
-        tracks.update(&[detection(0, 0.0)], 100.0, 100.0);
+        tracks.update(&[detection(0, 0.0)], 100.0, 100.0, 0.4);
         tracks.settle();
-        tracks.update(&[detection(0, 10.0)], 100.0, 100.0);
+        tracks.update(&[detection(0, 10.0)], 100.0, 100.0, 0.4);
         assert_eq!(tracks.all().len(), 1);
         assert!(tracks.step(16.0));
         let left = tracks.all()[0].area.left;
@@ -163,12 +237,12 @@ mod tests {
     #[test]
     fn one_miss_doesnt_hide_a_box() {
         let mut tracks = Tracks::default();
-        tracks.update(&[detection(0, 0.0)], 100.0, 100.0);
+        tracks.update(&[detection(0, 0.0)], 100.0, 100.0, 0.4);
         tracks.settle();
-        tracks.update(&[], 100.0, 100.0);
+        tracks.update(&[], 100.0, 100.0, 0.4);
         tracks.settle();
         assert_eq!(tracks.groups().len(), 1);
-        tracks.update(&[], 100.0, 100.0);
+        tracks.update(&[], 100.0, 100.0, 0.4);
         assert!(tracks.groups().is_empty());
         tracks.settle();
         assert!(tracks.all().is_empty());
@@ -177,9 +251,44 @@ mod tests {
     #[test]
     fn different_kinds_are_different_objects() {
         let mut tracks = Tracks::default();
-        tracks.update(&[detection(5, 0.0), detection(0, 0.0)], 100.0, 100.0);
-        tracks.update(&[detection(0, 0.0), detection(0, 50.0)], 100.0, 100.0);
-        let group = |class, count| Group { class, count };
+        tracks.update(&[detection(5, 0.0), detection(0, 50.0)], 100.0, 100.0, 0.4);
+        tracks.update(&[detection(0, 20.0), detection(0, 50.0)], 100.0, 100.0, 0.4);
+        let group = |class, count| Group {
+            class,
+            count,
+            confidence: 0.9,
+        };
         assert_eq!(tracks.groups(), [group(0, 2), group(5, 1)]);
+    }
+
+    #[test]
+    fn less_certain_objects_stay_but_dont_appear() {
+        let unsure = Detection {
+            confidence: 0.3,
+            ..detection(0, 0.0)
+        };
+        let mut tracks = Tracks::default();
+        tracks.update(std::slice::from_ref(&unsure), 100.0, 100.0, 0.4);
+        assert!(tracks.groups().is_empty());
+        tracks.update(&[detection(0, 0.0)], 100.0, 100.0, 0.4);
+        for _ in 0..5 {
+            tracks.update(std::slice::from_ref(&unsure), 100.0, 100.0, 0.4);
+        }
+        assert_eq!(tracks.groups().len(), 1);
+    }
+
+    #[test]
+    fn a_moment_of_doubt_doesnt_change_what_it_is() {
+        let (cat, dog) = (detection(15, 0.0), detection(16, 0.0));
+        let mut tracks = Tracks::default();
+        // Both at once are one object, named after the most certain kind.
+        tracks.update(&[cat.clone(), dog.clone()], 100.0, 100.0, 0.4);
+        assert_eq!(tracks.all().len(), 1);
+        for frame in [&dog, &dog, &cat, &dog, &dog] {
+            tracks.update(std::slice::from_ref(frame), 100.0, 100.0, 0.4);
+            assert_eq!(tracks.all()[0].class, 15);
+        }
+        tracks.update(std::slice::from_ref(&dog), 100.0, 100.0, 0.4);
+        assert_eq!((tracks.all().len(), tracks.all()[0].class), (1, 16));
     }
 }

@@ -221,7 +221,12 @@ async fn detect(picture: Picture, look: Values) -> Result<Tracks, String> {
         .ok_or("The photo is still loading")?;
     let report = ipc::detect(&frame, look).await?;
     let mut tracks = Tracks::default();
-    tracks.update(&report.detections, frame.width as f32, frame.height as f32);
+    tracks.update(
+        &report.detections,
+        frame.width as f32,
+        frame.height as f32,
+        look.min_confidence,
+    );
     tracks.settle();
     Ok(tracks)
 }

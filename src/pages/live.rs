@@ -18,9 +18,9 @@ use crate::media::camera::{self, Camera};
 use crate::media::frame::Grabber;
 use crate::media::overlay::{self, Scene};
 use crate::media::recorder::{self, Recorder};
-use crate::media::tracks::{Group, Tracks};
+use crate::media::tracks::{BENEFIT_OF_DOUBT, Group, Tracks};
 use crate::media::{Picture, next_repaint};
-use crate::settings::settings;
+use crate::settings::{Values, settings};
 
 /// How long the controls stay in fullscreen after the mouse stops.
 const AWAKE: Duration = Duration::from_millis(2500);
@@ -133,12 +133,22 @@ pub fn LivePage() -> impl IntoView {
                 .grab(&picture, look.input_size)
                 .map_err(ipc::describe)?;
             let Some(frame) = frame else { continue };
-            let report = ipc::detect(&frame, look).await?;
+            // Objects that are already there may be less certain than new ones.
+            let wanted = Values {
+                min_confidence: look.min_confidence * BENEFIT_OF_DOUBT,
+                ..look
+            };
+            let report = ipc::detect(&frame, wanted).await?;
             if session.try_get_value() != Some(this_session) {
                 return Ok(());
             }
             tracks.update_value(|tracks| {
-                tracks.update(&report.detections, frame.width as f32, frame.height as f32);
+                tracks.update(
+                    &report.detections,
+                    frame.width as f32,
+                    frame.height as f32,
+                    look.min_confidence,
+                );
             });
             outdated.set_value(true);
             // Only tell the page when something really changed.
