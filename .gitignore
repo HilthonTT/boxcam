@@ -26,3 +26,7 @@ rustc-ice-*.txt
 # The trained model (see README.md) and the resulting photos
 /models/
 /output/
+
+# The built interface, and files that Tauri generates
+/dist/
+/src-tauri/gen/

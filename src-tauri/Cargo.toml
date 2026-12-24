@@ -1,0 +1,20 @@
+[package]
+name = "boxcam"
+description = "Sees what your camera sees, and tells you what it is"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+boxcam-core = { workspace = true }
+boxcam-vision = { workspace = true }
+image = { workspace = true }
+tauri = "2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The same version as Tauri uses, to change settings of its webview.
+webkit2gtk = "3"
