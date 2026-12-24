@@ -1,5 +1,5 @@
-use crate::boxes::Rect;
 use crate::font;
+use boxcam_core::Rect;
 use image::{Rgb, RgbImage};
 
 const LINE: i32 = 4;
@@ -8,24 +8,6 @@ const PADDING: i32 = 4;
 /// Letters are 5 pixels wide, plus 1 of space.
 const LETTER_WIDTH: i32 = 6 * TEXT_SCALE;
 const LETTER_HEIGHT: i32 = 9 * TEXT_SCALE;
-
-pub fn color_for(class: usize) -> Rgb<u8> {
-    match class {
-        0 => Rgb([0, 255, 128]), // person
-        1 => Rgb([255, 0, 200]), // bicycle
-        2 => Rgb([255, 128, 0]), // car
-        _ => {
-            const OTHERS: [[u8; 3]; 5] = [
-                [0, 190, 255],
-                [255, 220, 0],
-                [255, 110, 110],
-                [180, 140, 255],
-                [120, 230, 230],
-            ];
-            Rgb(OTHERS[class % OTHERS.len()])
-        }
-    }
-}
 
 pub fn labelled_box(photo: &mut RgbImage, area: Rect, label: &str, color: Rgb<u8>) {
     let (left, top) = (area.left as i32, area.top as i32);

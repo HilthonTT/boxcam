@@ -1,0 +1,16 @@
+[package]
+name = "boxcam-cli"
+description = "Draws labelled boxes on a photo from the command line"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+boxcam-core = { workspace = true }
+boxcam-vision = { workspace = true }
+image = { workspace = true }
+
+[[bin]]
+name = "boxcam-cli"
+path = "src/main.rs"

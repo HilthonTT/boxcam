@@ -3,21 +3,25 @@
 //! ONNX files use Google's "protobuf" format: a list of numbered fields, some
 //! of which contain more fields. We only need the path model > graph > tensors.
 
-use crate::network::Conv;
+use crate::nn::Conv;
 use std::collections::HashMap;
+use std::path::Path;
 
-type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+use crate::Result;
 
 pub struct Weights {
     tensors: HashMap<String, (Vec<usize>, Vec<f32>)>,
 }
 
 impl Weights {
-    pub fn load(path: &str) -> Result<Self> {
+    pub fn load(path: &Path) -> Result<Self> {
         let file = std::fs::read(path).map_err(|e| {
-            format!("Cannot open {path}: {e} (see README.md for how to get the model)")
+            format!(
+                "Cannot open {}: {e} (see README.md for how to get the model)",
+                path.display()
+            )
         })?;
-        Self::parse(&file).map_err(|e| format!("Cannot read {path}: {e}").into())
+        Self::parse(&file).map_err(|e| format!("Cannot read {}: {e}", path.display()).into())
     }
 
     fn parse(file: &[u8]) -> Result<Self> {
@@ -69,8 +73,11 @@ impl Weights {
     }
 }
 
+/// A name, a shape and the numbers themselves.
+type NamedTensor = (String, Vec<usize>, Vec<f32>);
+
 /// Returns nothing for tensors that aren't ordinary 32-bit numbers.
-fn read_tensor(bytes: &[u8]) -> Result<Option<(String, Vec<usize>, Vec<f32>)>> {
+fn read_tensor(bytes: &[u8]) -> Result<Option<NamedTensor>> {
     const FLOAT32: u64 = 1;
     let (mut name, mut shape, mut kind) = (String::new(), Vec::new(), 0);
     let mut data = Vec::new();
@@ -98,8 +105,10 @@ fn read_tensor(bytes: &[u8]) -> Result<Option<(String, Vec<usize>, Vec<f32>)>> {
     }
 
     let values = data
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        .as_chunks()
+        .0
+        .iter()
+        .map(|bytes| f32::from_le_bytes(*bytes));
 
     Ok(Some((name, shape, values.collect())))
 }

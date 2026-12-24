@@ -1,37 +1,7 @@
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rect {
-    pub left: f32,
-    pub top: f32,
-    pub right: f32,
-    pub bottom: f32,
-}
+//! "Non-maximum suppression": the network proposes several boxes for each
+//! object, so only the most certain one is kept.
 
-#[derive(Clone, Debug)]
-pub struct Detection {
-    pub area: Rect,
-    pub class: usize,
-    pub confidence: f32,
-}
-
-impl Rect {
-    fn size(&self) -> f32 {
-        (self.right - self.left).max(0.0) * (self.bottom - self.top).max(0.0)
-    }
-
-    /// Intersection over union: 0 = no overlap, 1 = identical boxes.
-    pub fn overlap(&self, other: &Rect) -> f32 {
-        let shared = Rect {
-            left: self.left.max(other.left),
-            top: self.top.max(other.top),
-            right: self.right.min(other.right),
-            bottom: self.bottom.min(other.bottom),
-        }
-        .size();
-
-        let total = self.size() + other.size() - shared;
-        if total > 0.0 { shared / total } else { 0.0 }
-    }
-}
+use boxcam_core::Detection;
 
 pub fn remove_duplicates(mut found: Vec<Detection>, max_overlap: f32) -> Vec<Detection> {
     found.sort_by(|a, b| b.confidence.total_cmp(&a.confidence));
@@ -53,6 +23,7 @@ pub fn remove_duplicates(mut found: Vec<Detection>, max_overlap: f32) -> Vec<Det
 #[cfg(test)]
 mod tests {
     use super::*;
+    use boxcam_core::Rect;
 
     fn detection(left: f32, class: usize, confidence: f32) -> Detection {
         let area = Rect {
@@ -66,15 +37,6 @@ mod tests {
             class,
             confidence,
         }
-    }
-
-    #[test]
-    fn overlap_is_measured_correctly() {
-        let a = detection(0.0, 0, 1.0).area;
-        assert_eq!(a.overlap(&a), 1.0);
-        assert_eq!(a.overlap(&detection(20.0, 0, 1.0).area), 0.0);
-        // Half of each box is shared: 50 / (100 + 100 - 50)
-        assert!((a.overlap(&detection(5.0, 0, 1.0).area) - 1.0 / 3.0).abs() < 1e-6);
     }
 
     #[test]

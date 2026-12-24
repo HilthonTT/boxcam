@@ -1,4 +1,4 @@
-use crate::boxes::Rect;
+use boxcam_core::Rect;
 use image::{Rgb, RgbImage};
 
 /// Remembers how the photo was placed, so boxes can be mapped back.

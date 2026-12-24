@@ -1,0 +1,11 @@
+[package]
+name = "boxcam-vision"
+description = "YOLOv8 object detection, written from scratch"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+boxcam-core = { workspace = true }
+image = { workspace = true }

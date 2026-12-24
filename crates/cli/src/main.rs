@@ -1,14 +1,9 @@
-mod boxes;
 mod draw;
-mod engine;
 mod font;
-mod labels;
-mod letterbox;
-mod network;
-mod tensor;
-mod weights;
 
-use image::{DynamicImage, ImageDecoder, ImageReader, RgbImage};
+use boxcam_core::labels;
+use boxcam_vision::Detector;
+use image::{DynamicImage, ImageDecoder, ImageReader, Rgb, RgbImage};
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -16,32 +11,24 @@ use std::time::Instant;
 const MODEL_PATH: &str = "models/yolov8n.onnx";
 /// Ignore detections the model is less sure about than this.
 const MIN_CONFIDENCE: f32 = 0.35;
-/// Two boxes of the same class overlapping more than this are one object.
-const MAX_OVERLAP: f32 = 0.45;
 
-fn main() -> Result<(), Box<dyn Error>> {
+fn main() -> Result<(), Box<dyn Error + Send + Sync>> {
     let input = std::env::args()
         .nth(1)
-        .ok_or("Usage: cargo run --release -- photo.jpg")?;
+        .ok_or("Usage: cargo run --release -p boxcam-cli -- photo.jpg")?;
     let mut photo = open_photo(&input).map_err(|e| format!("Cannot open {input}: {e}"))?;
 
-    let model = engine::Engine::load(MODEL_PATH)?;
+    let detector = Detector::load(Path::new(MODEL_PATH))?;
 
-    // 1. Shrink the photo to the square the network expects.
     let start = Instant::now();
-    let (square, placement) = letterbox::letterbox(&photo, engine::INPUT_SIZE);
-    // 2. Run the network, which proposes thousands of candidate boxes.
-    let candidates = model.detect(&square, MIN_CONFIDENCE);
-    // 3. Keep one box per object.
-    let kept = boxes::remove_duplicates(candidates, MAX_OVERLAP);
-    println!("{} objects in {:.0?}", kept.len(), start.elapsed());
+    let found = detector.detect(&photo, MIN_CONFIDENCE);
+    println!("{} objects in {:.0?}", found.len(), start.elapsed());
 
-    // 4. Move the boxes back to photo coordinates and draw them.
-    for found in &kept {
-        let area = placement.to_photo(found.area, photo.width(), photo.height());
-        let name = labels::COCO[found.class];
-        println!("  {name:<14} {:.0}%", found.confidence * 100.0);
-        draw::labelled_box(&mut photo, area, name, draw::color_for(found.class));
+    for detection in &found {
+        let name = labels::COCO[detection.class];
+        println!("  {name:<14} {:.0}%", detection.confidence * 100.0);
+        let color = Rgb(labels::color_for(detection.class));
+        draw::labelled_box(&mut photo, detection.area, name, color);
     }
 
     std::fs::create_dir_all("output")?;
@@ -53,7 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
 /// Opens a photo the right way up. Phones often store photos sideways, with a
 /// note (EXIF orientation) saying how to turn them.
-fn open_photo(path: &str) -> Result<RgbImage, Box<dyn Error>> {
+fn open_photo(path: &str) -> Result<RgbImage, Box<dyn Error + Send + Sync>> {
     let mut decoder = ImageReader::open(path)?.into_decoder()?;
     let orientation = decoder.orientation()?;
     let mut photo = DynamicImage::from_decoder(decoder)?;

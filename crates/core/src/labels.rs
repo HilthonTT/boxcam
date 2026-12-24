@@ -1,3 +1,4 @@
+/// The 80 things in the COCO dataset, in the order the model was trained with.
 pub const COCO: [&str; 80] = [
     "person",
     "bicycle",
@@ -80,3 +81,22 @@ pub const COCO: [&str; 80] = [
     "hair drier",
     "toothbrush",
 ];
+
+/// Red, green and blue. The same class always gets the same colour.
+pub fn color_for(class: usize) -> [u8; 3] {
+    match class {
+        0 => [0, 255, 128], // person
+        1 => [255, 0, 200], // bicycle
+        2 => [255, 128, 0], // car
+        _ => {
+            const OTHERS: [[u8; 3]; 5] = [
+                [0, 190, 255],
+                [255, 220, 0],
+                [255, 110, 110],
+                [180, 140, 255],
+                [120, 230, 230],
+            ];
+            OTHERS[class % OTHERS.len()]
+        }
+    }
+}

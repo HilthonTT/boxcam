@@ -17,7 +17,7 @@ mkdir -p models && mv yolov8n.onnx models/
 ## Running
 
 ```sh
-cargo run --release -- images/bus.jpg
+cargo run --release -p boxcam-cli -- images/bus.jpg
 ```
 
 The result is saved in `output/`.
