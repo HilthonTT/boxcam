@@ -45,3 +45,5 @@ cargo test --workspace
 cargo clippy --workspace --exclude boxcam-ui --all-targets -- -D warnings
 cargo clippy -p boxcam-ui --target wasm32-unknown-unknown -- -D warnings
 ```
+
+GitHub runs the same checks on Linux, Windows and macOS for every push to `main` and every pull request.
